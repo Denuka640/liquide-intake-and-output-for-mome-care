@@ -2,7 +2,7 @@
   'use strict';
 
   // =========================================================================
-  // 1. LOCAL DATE & TIME HELPERS (Timezone-safe for +05:30 and everywhere!)
+  // 1. LOCAL DATE & TIME HELPERS
   // =========================================================================
   function pad2(n) {
     return n < 10 ? '0' + n : '' + n;
@@ -61,6 +61,17 @@
     return h12 + ':' + m + ' ' + suffix;
   }
 
+  function formatCountdown(totalSecs) {
+    var s = Math.max(0, Math.floor(totalSecs));
+    var hrs = Math.floor(s / 3600);
+    var mins = Math.floor((s % 3600) / 60);
+    var secs = s % 60;
+    if (hrs > 0) {
+      return pad2(hrs) + ':' + pad2(mins) + ':' + pad2(secs);
+    }
+    return pad2(mins) + ':' + pad2(secs);
+  }
+
   function escapeHtml(str) {
     if (str === null || str === undefined) return '';
     return String(str)
@@ -76,13 +87,15 @@
   }
 
   // =========================================================================
-  // 2. DATA LAYER: NATIVE ANDROID SQLITE BRIDGE + BROWSER PREVIEW FALLBACK
+  // 2. DATA LAYER: NATIVE ANDROID SQLITE BRIDGE + BROWSER FALLBACK
   // =========================================================================
   var hasNativeSqlite = typeof window.AndroidCare !== 'undefined';
 
   var BrowserFallbackStore = (function () {
-    var KEY_LOGS = 'sandi_care_sqlite_mirror_logs_v1';
-    var KEY_SETTINGS = 'sandi_care_sqlite_mirror_settings_v1';
+    var KEY_LOGS = 'sandi_care_sqlite_mirror_logs_v2';
+    var KEY_SETTINGS = 'sandi_care_sqlite_mirror_settings_v2';
+    var KEY_REMINDERS = 'sandi_care_sqlite_mirror_rems_v2';
+    var KEY_TIMERS = 'sandi_care_sqlite_mirror_timers_v2';
 
     function loadSettings() {
       var defaults = {
@@ -91,7 +104,8 @@
         partner_signature: 'Forever Yours 💖',
         max_water_limit_ml: '1500',
         theme_style: 'sakura_rose',
-        custom_love_note: 'My sweet Sandi, watching how tenderly and patiently you take care of Mom fills my heart with so much pride. Even on tiring days, remember you are my strongest, sweetest good girl—and I love you more than words can ever say! 💖',
+        dark_mode: 'false',
+        custom_love_note: 'Chooty Manika, watching how gently and patiently you care for Mom fills my heart with pride. Even on tiring days, remember you are my strongest good girl, my baby, my some, my cute bunny—and I love you endlessly! 💖',
         cloud_provider: 'google_drive_pending',
         cloud_auto_sync: 'false',
         last_local_backup: '',
@@ -102,9 +116,7 @@
         if (raw) {
           var parsed = JSON.parse(raw);
           for (var k in parsed) {
-            if (Object.prototype.hasOwnProperty.call(parsed, k)) {
-              defaults[k] = parsed[k];
-            }
+            if (Object.prototype.hasOwnProperty.call(parsed, k)) defaults[k] = parsed[k];
           }
         }
       } catch (e) {}
@@ -117,13 +129,9 @@
     function saveSettings(incoming) {
       var cur = loadSettings();
       for (var k in incoming) {
-        if (Object.prototype.hasOwnProperty.call(incoming, k)) {
-          cur[k] = String(incoming[k]);
-        }
+        if (Object.prototype.hasOwnProperty.call(incoming, k)) cur[k] = String(incoming[k]);
       }
-      try {
-        localStorage.setItem(KEY_SETTINGS, JSON.stringify(cur));
-      } catch (e) {}
+      try { localStorage.setItem(KEY_SETTINGS, JSON.stringify(cur)); } catch (e) {}
       return loadSettings();
     }
 
@@ -136,9 +144,31 @@
     }
 
     function persistLogs(list) {
+      try { localStorage.setItem(KEY_LOGS, JSON.stringify(list)); } catch (e) {}
+    }
+
+    function loadReminders() {
       try {
-        localStorage.setItem(KEY_LOGS, JSON.stringify(list));
+        var raw = localStorage.getItem(KEY_REMINDERS);
+        if (raw) return JSON.parse(raw);
       } catch (e) {}
+      return [];
+    }
+
+    function persistReminders(list) {
+      try { localStorage.setItem(KEY_REMINDERS, JSON.stringify(list)); } catch (e) {}
+    }
+
+    function loadTimers() {
+      try {
+        var raw = localStorage.getItem(KEY_TIMERS);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return [];
+    }
+
+    function persistTimers(list) {
+      try { localStorage.setItem(KEY_TIMERS, JSON.stringify(list)); } catch (e) {}
     }
 
     function summarizeDate(dateKey) {
@@ -147,10 +177,7 @@
       var all = loadLogs().filter(function (x) { return x.dateKey === dateKey; });
       all.sort(function (a, b) { return a.loggedAt - b.loggedAt; });
 
-      var waterTotal = 0;
-      var urineTotal = 0;
-      var waterCount = 0;
-      var urineCount = 0;
+      var waterTotal = 0, urineTotal = 0, waterCount = 0, urineCount = 0;
       var hourlyWater = new Array(24).fill(0);
       var hourlyUrine = new Array(24).fill(0);
 
@@ -190,7 +217,7 @@
     }
 
     return {
-      getSettings: function () { return { ok: true, data: loadSettings() }; },
+      getSettings: function () { return { ok: true, data: loadSettings(), notifGranted: true }; },
       saveSettings: function (obj) { return { ok: true, data: saveSettings(obj) }; },
       addFluidLog: function (logType, amountMl, loggedAt, dateKey, timeLabel, subType, note) {
         var list = loadLogs();
@@ -231,9 +258,7 @@
         persistLogs(list);
         return { ok: true, daily: summarizeDate(currentDateKey) };
       },
-      getDailyDashboard: function (dateKey) {
-        return { ok: true, daily: summarizeDate(dateKey) };
-      },
+      getDailyDashboard: function (dateKey) { return { ok: true, daily: summarizeDate(dateKey) }; },
       getMultiDayOverview: function (keys) {
         var days = keys.map(function (k) {
           var s = summarizeDate(k);
@@ -268,12 +293,63 @@
         });
         return { ok: true, days: out };
       },
+      getRemindersAndTimers: function () {
+        var now = Date.now();
+        var activeTimers = loadTimers().filter(function (t) { return t.targetAt > now; });
+        persistTimers(activeTimers);
+        return { ok: true, notifGranted: true, reminders: loadReminders(), timers: activeTimers };
+      },
+      addReminder: function (title, category, scheduleType, hr, min, intervalMins) {
+        var list = loadReminders();
+        list.push({
+          id: Date.now(),
+          title: title,
+          category: category,
+          scheduleType: scheduleType,
+          hourOfDay: hr,
+          minuteOfHour: min,
+          intervalMinutes: intervalMins,
+          enabled: true,
+          nextTriggerAt: Date.now() + 3600000
+        });
+        persistReminders(list);
+        return { ok: true, reminders: list };
+      },
+      toggleReminder: function (id, enabled) {
+        var list = loadReminders();
+        list.forEach(function (r) { if (Number(r.id) === Number(id)) r.enabled = enabled; });
+        persistReminders(list);
+        return { ok: true, reminders: list };
+      },
+      deleteReminder: function (id) {
+        var list = loadReminders().filter(function (r) { return Number(r.id) !== Number(id); });
+        persistReminders(list);
+        return { ok: true, reminders: list };
+      },
+      startTimer: function (label, secs) {
+        var list = loadTimers().filter(function (t) { return t.targetAt > Date.now(); });
+        list.push({
+          id: Date.now(),
+          label: label,
+          durationSeconds: secs,
+          targetAt: Date.now() + secs * 1000,
+          status: 'RUNNING'
+        });
+        persistTimers(list);
+        return { ok: true, timers: list };
+      },
+      cancelTimer: function (id) {
+        var list = loadTimers().filter(function (t) { return Number(t.id) !== Number(id); });
+        persistTimers(list);
+        return { ok: true, timers: list };
+      },
       exportJson: function () {
         return JSON.stringify({
           app: 'SandiMomCare',
-          schemaVersion: 1,
+          schemaVersion: 2,
           exportedAt: Date.now(),
           settings: loadSettings(),
+          reminders: loadReminders(),
           logs: loadLogs()
         }, null, 2);
       },
@@ -295,6 +371,13 @@
       if (hasNativeSqlite) return JSON.parse(window.AndroidCare.saveSettings(JSON.stringify(obj)));
       return BrowserFallbackStore.saveSettings(obj);
     },
+    setDarkModeNative: function (isDark) {
+      if (hasNativeSqlite && window.AndroidCare.setDarkModeNative) {
+        window.AndroidCare.setDarkModeNative(Boolean(isDark));
+      } else {
+        BrowserFallbackStore.saveSettings({ dark_mode: isDark ? 'true' : 'false' });
+      }
+    },
     addLog: function (logType, amountMl, loggedAt, dateKey, timeLabel, subType, note) {
       if (hasNativeSqlite) {
         return JSON.parse(window.AndroidCare.addFluidLog(logType, amountMl, loggedAt, dateKey, timeLabel, subType, note));
@@ -308,9 +391,7 @@
       return BrowserFallbackStore.updateFluidLog(id, logType, amountMl, loggedAt, dateKey, timeLabel, subType, note);
     },
     deleteLog: function (id, dateKey) {
-      if (hasNativeSqlite) {
-        return JSON.parse(window.AndroidCare.deleteFluidLog(id, dateKey));
-      }
+      if (hasNativeSqlite) return JSON.parse(window.AndroidCare.deleteFluidLog(id, dateKey));
       return BrowserFallbackStore.deleteFluidLog(id, dateKey);
     },
     getDaily: function (dateKey) {
@@ -324,6 +405,45 @@
     getHistoryDays: function (limit) {
       if (hasNativeSqlite) return JSON.parse(window.AndroidCare.getHistoryDays(limit || 30));
       return BrowserFallbackStore.getHistoryDays();
+    },
+    getRemindersAndTimers: function () {
+      if (hasNativeSqlite) return JSON.parse(window.AndroidCare.getRemindersAndTimers());
+      return BrowserFallbackStore.getRemindersAndTimers();
+    },
+    addReminder: function (title, category, scheduleType, hr, min, intervalMins) {
+      if (hasNativeSqlite) {
+        return JSON.parse(window.AndroidCare.addCareReminder(title, category, scheduleType, hr, min, intervalMins));
+      }
+      return BrowserFallbackStore.addReminder(title, category, scheduleType, hr, min, intervalMins);
+    },
+    toggleReminder: function (id, enabled) {
+      if (hasNativeSqlite) return JSON.parse(window.AndroidCare.toggleCareReminder(id, enabled));
+      return BrowserFallbackStore.toggleReminder(id, enabled);
+    },
+    deleteReminder: function (id) {
+      if (hasNativeSqlite) return JSON.parse(window.AndroidCare.deleteCareReminder(id));
+      return BrowserFallbackStore.deleteReminder(id);
+    },
+    startTimer: function (label, secs) {
+      if (hasNativeSqlite) return JSON.parse(window.AndroidCare.startCareTimer(label, secs));
+      return BrowserFallbackStore.startTimer(label, secs);
+    },
+    cancelTimer: function (id) {
+      if (hasNativeSqlite) return JSON.parse(window.AndroidCare.cancelCareTimer(id));
+      return BrowserFallbackStore.cancelTimer(id);
+    },
+    hasNotifPermission: function () {
+      if (hasNativeSqlite) return Boolean(window.AndroidCare.hasNotificationPermission());
+      return true;
+    },
+    requestNotifPermission: function () {
+      if (hasNativeSqlite && window.AndroidCare.requestNotificationPermission) {
+        window.AndroidCare.requestNotificationPermission();
+      }
+    },
+    sendTestPush: function () {
+      if (hasNativeSqlite) return JSON.parse(window.AndroidCare.sendTestPushNotification());
+      return { ok: true };
     },
     getCloudStatus: function () {
       if (hasNativeSqlite) return JSON.parse(window.AndroidCare.getCloudBackupStatus());
@@ -345,19 +465,61 @@
       return {
         ok: false,
         pendingSetup: true,
-        message: 'Cloud sync slot is pre-wired and ready for our next update! You can download a backup file right now using Backup Now below. 💖'
+        message: 'Cloud sync slot is pre-wired for our next update! You can save a Backup File right now below.'
       };
     },
     haptic: function () {
-      if (hasNativeSqlite && window.AndroidCare.hapticTap) {
-        window.AndroidCare.hapticTap();
-      }
+      if (hasNativeSqlite && window.AndroidCare.hapticTap) window.AndroidCare.hapticTap();
     }
   };
 
   // =========================================================================
-  // 3. APP STATE & PRESETS
+  // 3. PET NAMES, MEDICAL CARE NOTES & APP STATE
   // =========================================================================
+  var PET_NAMES = [
+    'Chooty Manika',
+    'Sandia',
+    'My Some',
+    'My Baby',
+    'Bunny'
+  ];
+
+  var petCursor = 0;
+  function nextPetName() {
+    var p = PET_NAMES[petCursor % PET_NAMES.length];
+    petCursor++;
+    return p;
+  }
+
+  var HOME_MEDICAL_TIPS = [
+    'Pacing small sips across morning and afternoon prevents dry mouth better than large glasses at once when managing a daily fluid limit.',
+    'Compare 24-hour Water Input vs. Urine Output: if input stays much higher than output for 1–2 days, check Mom\'s ankles or feet for mild swelling and note it for her doctor.',
+    'Soups, broths, tea, milk, juice, and water sips with tablets all count toward Mom\'s daily fluid intake total.',
+    'Urine shade check: pale straw to light yellow usually shows comfortable balance, while dark amber or unusually low volume is worth noting for medical review.',
+    'Giving most of Mom\'s allowed water during daytime hours helps reduce nighttime bathroom wake-ups so both of you rest better.',
+    'Small 50–100 ml medicine sips add up across 4–5 daily doses — logging them keeps Mom\'s fluid chart medically accurate.',
+    'Ice chips or a cool rinse sip can soothe thirst gently when Mom is close to her daily maximum water consumption limit.',
+    'Before doctor appointments, tap "Share" on the Timeline to send a clean 24-hour Input/Output summary straight to WhatsApp or notes.'
+  ];
+
+  var WATER_RECORD_TIPS = [
+    'Include warm water, soup broth, milk, tea, and medicine sips — every liquid contributes to Mom\'s daily fluid limit.',
+    'Standard cup guide: a small tea cup is ~100–120 ml, a regular drinking glass is ~200–250 ml, and a small water bottle is ~500 ml.',
+    'Spreading water intake evenly every 2–3 hours keeps hydration gentle on the heart and kidneys.'
+  ];
+
+  var URINE_RECORD_TIPS = [
+    'Using a marked measuring jug (in ml) makes urine output checks fast, clean, and reliable for Mom\'s doctor.',
+    'Normal adult daytime urine checks are often 150–350 ml per void depending on fluid restriction and diuretic tablets.',
+    'If Mom takes a water-pill (diuretic) in the morning, higher urine output over the next 4–6 hours is expected and healthy to record.'
+  ];
+
+  var CHART_MEDICAL_TIPS = [
+    'Healthy fluid balance depends on Mom\'s prescription (some doctors target Input ≈ Output, or slightly higher output if reducing fluid retention).',
+    'Notice the dashed pink Max Limit line: keeping the blue cumulative curve below or near that line helps avoid fluid overload.',
+    'Consistent multi-day trends matter much more to doctors than a single unusual hour — your daily tracking builds a clear clinical picture.'
+  ];
+
   var state = {
     activeTab: 'page-home',
     activeDateKey: toLocalDateKey(new Date()),
@@ -366,10 +528,18 @@
       mom_name: 'Mom',
       max_water_limit_ml: '1500',
       theme_style: 'sakura_rose',
+      dark_mode: 'false',
       custom_love_note: '',
       cloud_provider: 'google_drive_pending'
     },
+    notifGranted: true,
     dailyData: null,
+    activeTimers: [],
+    reminders: [],
+    remBuilder: {
+      category: 'WATER',
+      mode: 'DAILY'
+    },
     form: {
       editingId: null,
       editingOriginalWaterMl: 0,
@@ -383,18 +553,22 @@
     wavePhase: 0,
     targetWavePct: 0,
     displayedWavePct: 0,
-    loveNoteIndex: 0
+    homeTipIdx: 0,
+    logTipIdx: 0,
+    chartTipIdx: 0,
+    loveNoteIndex: 0,
+    toastTimer: null
   };
 
   var WATER_PRESETS = [
-    { ml: 50, icon: '🥄', desc: 'Small Sip' },
+    { ml: 50, icon: '🥄', desc: 'Sip' },
     { ml: 100, icon: '🍵', desc: 'Tea Cup' },
-    { ml: 150, icon: '🥛', desc: 'Half Glass' },
+    { ml: 150, icon: '🥛', desc: 'Half Cup' },
     { ml: 200, icon: '💧', desc: 'Glass' },
     { ml: 250, icon: '🥤', desc: 'Full Cup' },
-    { ml: 300, icon: '🫗', desc: 'Tall Glass' },
-    { ml: 400, icon: '🍼', desc: 'Small Bottle' },
-    { ml: 500, icon: '🧴', desc: '500ml Flask' }
+    { ml: 300, icon: '🫗', desc: 'Tall' },
+    { ml: 400, icon: '🍼', desc: 'Bottle' },
+    { ml: 500, icon: '🧴', desc: '500 ml' }
   ];
 
   var URINE_PRESETS = [
@@ -411,10 +585,10 @@
   var WATER_SUBTYPES = [
     '💧 Pure Water',
     '🫖 Warm Water',
-    '💊 Medicine Water',
+    '💊 Medicine Sip',
     '🥣 Soup / Broth',
     '🧃 Juice / Milk',
-    '🍵 Herbal Tea'
+    '🍵 Tea'
   ];
 
   var URINE_SUBTYPES = [
@@ -425,11 +599,6 @@
     '🌸 Not Checked'
   ];
 
-  // Romantic & Encouraging Messages Tailored Specifically for Sandi!
-  function getGirlName() {
-    return (state.settings.girl_name || 'Sandi').trim() || 'Sandi';
-  }
-
   function getMomName() {
     return (state.settings.mom_name || 'Mom').trim() || 'Mom';
   }
@@ -438,96 +607,42 @@
     return parseInt(state.settings.max_water_limit_ml, 10) || 1500;
   }
 
+  function isDarkMode() {
+    return String(state.settings.dark_mode) === 'true';
+  }
+
   function getRomanticLetters() {
-    var g = getGirlName();
     var m = getMomName();
     var list = [];
     if (state.settings.custom_love_note && state.settings.custom_love_note.trim()) {
       list.push(state.settings.custom_love_note.trim());
     }
-    list.push('My sweet ' + g + ', whenever you feel tired or demotivated, remember whose good girl you are. Seeing how lovingly you take care of ' + m + ' makes me the proudest boyfriend in the whole world! 💖');
-    list.push(g + ', my love, you have the softest, kindest heart I have ever known. ' + m + ' is healing and comforted every day because of YOU. You are doing an extraordinary job, my precious girl! 🌸');
-    list.push('Hey my pretty girl ' + g + '! Take a deep breath and smile for me. You don\'t have to be perfect—just being your loving self makes you the best daughter ever. I am SO proud of you! 💕');
-    list.push('To my favorite person, ' + g + ': Every little glass of water and every careful log you record is an act of pure love for ' + m + '. You\'re such a good girl and I adore you endlessly! 💍✨');
-    list.push('Even on long, exhausting days, ' + g + ', never forget that I am right beside you cheering for you. I love you so, so much, my sweet good girl! 🌹💖');
+    list.push('Chooty Manika, whenever you feel tired or demotivated, remember whose good girl you are. Seeing how lovingly you take care of ' + m + ' makes me so proud of you! 💖');
+    list.push('My Baby, you have the softest, kindest heart in the world. ' + m + ' feels safe and cared for every day because of my cute Bunny! 🌸');
+    list.push('Hey Sandia 💕 Take a deep breath and smile for me. One little step at a time — you are doing an amazing job and I\'m cheering for you always!');
+    list.push('My Some, every careful reading you log for ' + m + ' shows how devoted and precious you are. I\'m endlessly proud of my good girl! ✨');
+    list.push('My cute Bunny 🐰💖 Even on long days, never forget how deeply I love you and how proud I am of everything you do for ' + m + '!');
     return list;
   }
 
-  function pickCelebrationPraise(contextType, amountMl, isExceeded, exceededByMl) {
-    var g = getGirlName();
-    var m = getMomName();
+  function showFloatingToast(emoji, title, subtitle) {
+    var toast = document.getElementById('floatingToast');
+    document.getElementById('toastEmoji').textContent = emoji;
+    document.getElementById('toastTitle').textContent = title;
+    document.getElementById('toastSub').textContent = subtitle;
+    toast.classList.add('visible');
 
-    if (contextType === 'WATER' && isExceeded) {
-      var exceedPraises = [
-        {
-          emoji: '👑🚨💖',
-          headline: 'Good Girl for Logging Honestly, ' + g + '!',
-          body: 'I am SO proud of how attentive and honest you are, ' + g + '! Because you logged every drop carefully, we can clearly see ' + m + ' is +' + formatNum(exceededByMl) + ' ml over today\'s water limit so you can watch her gently. Such a smart, caring good girl!'
-        },
-        {
-          emoji: '🌸⚠️💕',
-          headline: 'So Proud of Your Careful Tracking, ' + g + '!',
-          body: 'You\'re doing such an amazing job, my good girl ' + g + '! ' + m + ' has passed today\'s max water limit by +' + formatNum(exceededByMl) + ' ml—thank goodness she has you keeping watch with so much love!'
-        }
-      ];
-      return exceedPraises[Math.floor(Math.random() * exceedPraises.length)];
-    }
-
-    if (contextType === 'WATER') {
-      var waterPraises = [
-        {
-          emoji: '👑💧💖',
-          headline: 'Such a Good Girl, ' + g + '!',
-          body: 'Look how wonderfully you\'re keeping ' + m + ' hydrated within her safe limit! You\'re doing so well, my love—I could not be prouder of you!'
-        },
-        {
-          emoji: '🌸🥰💕',
-          headline: 'I\'m So Proud of You, My Sweet ' + g + '!',
-          body: 'Another ' + formatNum(amountMl) + ' ml logged with pure love! ' + m + ' is so blessed to have my precious good girl taking care of her every day!'
-        },
-        {
-          emoji: '✨💝👑',
-          headline: 'Amazing Job, My Good Girl ' + g + '!',
-          body: 'Every single input shows how devoted and gentle you are with ' + m + '. You\'re doing better than you even realize, ' + g + ', and I love you so much!'
-        }
-      ];
-      return waterPraises[Math.floor(Math.random() * waterPraises.length)];
-    }
-
-    if (contextType === 'URINE') {
-      var urinePraises = [
-        {
-          emoji: '🌼👑💖',
-          headline: 'My Sweet, Caring Good Girl ' + g + '!',
-          body: 'Tracking ' + m + '\'s urine output takes real patience and love, and you do it effortlessly! I am endlessly proud of how amazing you\'re doing, ' + g + '!'
-        },
-        {
-          emoji: '✨💛🥰',
-          headline: 'So Proud of My Good Girl ' + g + '!',
-          body: 'You recorded ' + formatNum(amountMl) + ' ml right into ' + m + '\'s chart! Doctors love accurate records like yours—you are taking world-class care of ' + m + ', my love!'
-        },
-        {
-          emoji: '🌸💕👑',
-          headline: 'You\'re Doing Wonderfully, ' + g + '!',
-          body: 'Never doubt yourself for a second, my sweet ' + g + '. Look how dedicated and loving you are with ' + m + '—I\'m the proudest man alive because of you!'
-        }
-      ];
-      return urinePraises[Math.floor(Math.random() * urinePraises.length)];
-    }
-
-    return {
-      emoji: '💝👑✨',
-      headline: 'Good Girl, My Precious ' + g + '!',
-      body: 'Everything is saved safely for ' + m + '! I am so proud of how thoughtful, organized, and loving you are, ' + g + '—I love you with all my heart!'
-    };
+    if (state.toastTimer) clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(function () {
+      toast.classList.remove('visible');
+    }, 3300);
   }
 
-  // Live Feedback Whisper Helper (Responds immediately at EVERY input!)
-  function triggerLiveWhisper(targetId, boxId, customMsg) {
-    var el = document.getElementById(targetId);
+  function triggerCompactWhisper(textId, boxId, msg) {
+    var el = document.getElementById(textId);
     var box = document.getElementById(boxId);
     if (!el) return;
-    el.textContent = customMsg;
+    el.textContent = msg;
     if (box) {
       box.classList.remove('pop');
       void box.offsetWidth;
@@ -536,62 +651,82 @@
   }
 
   // =========================================================================
-  // 4. INITIALIZATION & NAVIGATION
+  // 4. INITIALIZATION, THEME (DARK / LIGHT) & NAVIGATION
   // =========================================================================
   function initApp() {
     var sRes = CareDB.getSettings();
     if (sRes && sRes.ok && sRes.data) {
       state.settings = sRes.data;
+      if (typeof sRes.notifGranted === 'boolean') {
+        state.notifGranted = sRes.notifGranted;
+      }
     }
 
-    applyTheme(state.settings.theme_style || 'sakura_rose');
+    applyAccentTheme(state.settings.theme_style || 'sakura_rose');
+    applyDarkMode(isDarkMode(), false);
     syncPersonalizedText();
+
+    bindHeaderAndToast();
     bindNavigation();
     bindDateNavigator();
+    bindMedicalNoteRotators();
     bindRecordForm();
+    bindRemindersAndTimers();
     bindSettingsAndVault();
     bindModals();
 
     refreshAllViews();
     startLiquidWaveAnimation();
     startAutoCurrentTimeTicker();
+    startActiveTimersCountdownTicker();
   }
 
-  function applyTheme(themeKey) {
+  function applyAccentTheme(themeKey) {
     document.body.classList.remove('theme-strawberry', 'theme-lavender');
-    if (themeKey === 'strawberry') {
-      document.body.classList.add('theme-strawberry');
-    } else if (themeKey === 'lavender') {
-      document.body.classList.add('theme-lavender');
-    }
+    if (themeKey === 'strawberry') document.body.classList.add('theme-strawberry');
+    else if (themeKey === 'lavender') document.body.classList.add('theme-lavender');
+
     var pills = document.querySelectorAll('.theme-pill');
     for (var i = 0; i < pills.length; i++) {
       pills[i].classList.toggle('active', pills[i].getAttribute('data-theme') === themeKey);
     }
   }
 
+  function applyDarkMode(dark, persistToDb) {
+    state.settings.dark_mode = dark ? 'true' : 'false';
+    document.body.classList.toggle('dark-mode', dark);
+
+    var quickBtn = document.getElementById('quickThemeToggleBtn');
+    if (quickBtn) quickBtn.textContent = dark ? '☀️' : '🌙';
+
+    var lightBtn = document.getElementById('setLightModeBtn');
+    var darkBtn = document.getElementById('setDarkModeBtn');
+    if (lightBtn) lightBtn.classList.toggle('active', !dark);
+    if (darkBtn) darkBtn.classList.toggle('active', dark);
+
+    if (persistToDb) {
+      CareDB.setDarkModeNative(dark);
+    }
+    if (state.activeTab === 'page-charts') {
+      renderAllCharts();
+    }
+  }
+
   function syncPersonalizedText() {
-    var g = getGirlName();
     var m = getMomName();
     var hr = new Date().getHours();
     var tod = hr < 12 ? 'Good Morning' : (hr < 17 ? 'Good Afternoon' : 'Good Evening');
+    var pet = PET_NAMES[hr % PET_NAMES.length];
 
-    document.getElementById('headerGirlBadge').textContent = g;
-    document.getElementById('greetingTitle').textContent = tod + ', My Sweet ' + g + ' 💖';
-    document.getElementById('loveModalGirlName').textContent = g;
+    document.getElementById('greetingTitle').textContent = tod + ', ' + pet + ' 💖';
 
     var momSpans = document.querySelectorAll('.mom-name-span');
     for (var i = 0; i < momSpans.length; i++) {
       momSpans[i].textContent = m;
     }
 
-    document.getElementById('homeLoveNote').textContent =
-      'To my sweet ' + g + ': Every sip of water and every gentle check you do for ' + m +
-      ' shows your pure, golden heart. You\'re my precious good girl and I am SO proud of you! 💖';
-
-    // Populate settings inputs
     document.getElementById('setMaxLimitInput').value = getMaxLimit();
-    document.getElementById('setGirlNameInput').value = g;
+    document.getElementById('setGirlNameInput').value = state.settings.girl_name || 'Sandi';
     document.getElementById('setMomNameInput').value = m;
     document.getElementById('setLoveNoteInput').value = state.settings.custom_love_note || '';
 
@@ -600,6 +735,57 @@
       var p = providerCards[j].getAttribute('data-provider');
       providerCards[j].classList.toggle('selected', p === (state.settings.cloud_provider || 'google_drive_pending'));
     }
+  }
+
+  function bindHeaderAndToast() {
+    document.getElementById('floatingToast').addEventListener('click', function () {
+      this.classList.remove('visible');
+    });
+
+    document.getElementById('quickThemeToggleBtn').addEventListener('click', function () {
+      CareDB.haptic();
+      var nextDark = !isDarkMode();
+      applyDarkMode(nextDark, true);
+      var pet = nextPetName();
+      showFloatingToast(
+        nextDark ? '🌙' : '☀️',
+        (nextDark ? 'Dark Mode On, ' : 'Light Mode On, ') + pet + '!',
+        nextDark ? 'Soft velvet dark view for comfortable night checks 💖' : 'Bright pastel view ready 🌸'
+      );
+    });
+  }
+
+  function bindMedicalNoteRotators() {
+    state.homeTipIdx = Math.floor(Math.random() * HOME_MEDICAL_TIPS.length);
+    document.getElementById('homeMedTipText').textContent = HOME_MEDICAL_TIPS[state.homeTipIdx];
+
+    document.getElementById('nextHomeMedTipBtn').addEventListener('click', function () {
+      CareDB.haptic();
+      state.homeTipIdx = (state.homeTipIdx + 1) % HOME_MEDICAL_TIPS.length;
+      document.getElementById('homeMedTipText').textContent = HOME_MEDICAL_TIPS[state.homeTipIdx];
+    });
+
+    document.getElementById('nextLogMedTipBtn').addEventListener('click', function () {
+      CareDB.haptic();
+      var pool = state.form.logType === 'URINE' ? URINE_RECORD_TIPS : WATER_RECORD_TIPS;
+      state.logTipIdx = (state.logTipIdx + 1) % pool.length;
+      document.getElementById('logMedTipText').textContent = pool[state.logTipIdx];
+    });
+
+    document.getElementById('nextChartMedTipBtn').addEventListener('click', function () {
+      CareDB.haptic();
+      state.chartTipIdx = (state.chartTipIdx + 1) % (CHART_MEDICAL_TIPS.length + 1);
+      updateChartMedicalInsight();
+    });
+
+    // Gentle automatic medical note rotation every 22 seconds
+    setInterval(function () {
+      if (state.activeTab === 'page-home') {
+        state.homeTipIdx = (state.homeTipIdx + 1) % HOME_MEDICAL_TIPS.length;
+        var el = document.getElementById('homeMedTipText');
+        if (el) el.textContent = HOME_MEDICAL_TIPS[state.homeTipIdx];
+      }
+    }, 22000);
   }
 
   function switchTab(targetId) {
@@ -614,14 +800,14 @@
       tabs[j].classList.toggle('active', tabs[j].getAttribute('data-target') === targetId);
     }
 
-    // Hide date navigator on Vault/Settings page for cleaner look
-    document.getElementById('sharedDateNav').style.display = (targetId === 'page-vault') ? 'none' : 'flex';
+    var hideDateNav = (targetId === 'page-vault' || targetId === 'page-alerts');
+    document.getElementById('sharedDateNav').style.display = hideDateNav ? 'none' : 'flex';
 
     if (targetId === 'page-log' && !state.form.editingId) {
-      if (state.form.isTimeAutoNow) {
-        snapTimeToCurrentNow(false);
-      }
+      if (state.form.isTimeAutoNow) snapTimeToCurrentNow(false);
       updateFormLivePreviewAndWhisper(null);
+    } else if (targetId === 'page-alerts') {
+      refreshRemindersAndTimersView();
     } else if (targetId === 'page-charts') {
       renderAllCharts();
     } else if (targetId === 'page-vault') {
@@ -696,13 +882,13 @@
   }
 
   // =========================================================================
-  // 6. REFRESH DASHBOARD, LIQUID LIMIT GAUGE & TIMELINE
+  // 6. HOME DASHBOARD, LIQUID LIMIT GAUGE & TIMELINE
   // =========================================================================
   function refreshAllViews() {
     var todayKey = toLocalDateKey(new Date());
     document.getElementById('activeDateDisplay').textContent = formatFriendlyDate(state.activeDateKey);
     document.getElementById('activeDateSub').textContent =
-      (state.activeDateKey === todayKey) ? 'Live Today • Tap to pick another day' : ('Viewing ' + state.activeDateKey + ' • Tap to change');
+      (state.activeDateKey === todayKey) ? 'Today • Tap to pick any date' : ('Viewing ' + state.activeDateKey);
 
     var res = CareDB.getDaily(state.activeDateKey);
     if (res && res.ok && res.daily) {
@@ -710,17 +896,16 @@
       renderHomeDashboard(res.daily);
     }
 
-    if (state.activeTab === 'page-charts') {
-      renderAllCharts();
-    } else if (state.activeTab === 'page-vault') {
-      refreshVaultStatus();
-    }
+    if (state.activeTab === 'page-charts') renderAllCharts();
+    else if (state.activeTab === 'page-alerts') refreshRemindersAndTimersView();
+    else if (state.activeTab === 'page-vault') refreshVaultStatus();
+
     updateFormLivePreviewAndWhisper(null);
   }
 
   function renderHomeDashboard(d) {
-    var g = getGirlName();
     var m = getMomName();
+    var pet = PET_NAMES[(d.waterCount + d.urineCount) % PET_NAMES.length];
     var water = d.waterTotalMl || 0;
     var urine = d.urineTotalMl || 0;
     var maxLim = d.maxWaterLimitMl || getMaxLimit();
@@ -729,17 +914,15 @@
     var exceededBy = isExceeded ? (water - maxLim) : 0;
     var remaining = isExceeded ? 0 : (maxLim - water);
 
-    // Update target wave percentage for smooth animation
     state.targetWavePct = maxLim > 0 ? ((water * 100.0) / maxLim) : 0;
 
-    // Limit Card numbers & styling
     var limitCard = document.getElementById('homeLimitCard');
     limitCard.classList.toggle('exceeded-card-glow', isExceeded);
 
     document.getElementById('homeWaterCurrent').textContent = formatNum(water);
     document.getElementById('homeWaterMax').textContent = formatNum(maxLim);
     document.getElementById('vesselPctText').textContent = pct + '%';
-    document.getElementById('vesselSubTag').textContent = isExceeded ? 'OVER MAX!' : 'of limit';
+    document.getElementById('vesselSubTag').textContent = isExceeded ? 'OVER MAX' : 'of limit';
     document.getElementById('exceedCrownBadge').style.display = isExceeded ? 'block' : 'none';
 
     var waveFront = document.getElementById('liquidWaveFront');
@@ -750,36 +933,35 @@
     if (isExceeded) {
       waveFront.setAttribute('fill', 'url(#waterGradExceed)');
       chip.className = 'limit-status-chip exceeded';
-      chip.textContent = '⚠️ Exceeded by +' + formatNum(exceededBy) + ' ml';
-      detail.textContent = m + ' drank +' + formatNum(exceededBy) + ' ml above the ' + formatNum(maxLim) + ' ml limit. Proud of you for tracking accurately, ' + g + '!';
+      chip.textContent = '⚠️ +' + formatNum(exceededBy) + ' ml Over Limit';
+      detail.textContent = m + ' is +' + formatNum(exceededBy) + ' ml past today\'s limit. Great careful tracking, ' + pet + '!';
       alertBanner.style.display = 'flex';
       document.getElementById('exceedAlertHeadline').textContent =
-        'Daily Water Limit Exceeded by +' + formatNum(exceededBy) + ' ml (' + pct + '%)!';
+        'Water Limit Exceeded by +' + formatNum(exceededBy) + ' ml (' + pct + '%)';
       document.getElementById('exceedAlertSub').textContent =
-        'Extra water can still be logged anytime. Good girl ' + g + ' for keeping ' + m + '\'s exact numbers so clear! 💖';
+        'All extra water is recorded accurately so you can pace ' + m + '\'s fluids safely.';
     } else if (pct >= 80) {
       waveFront.setAttribute('fill', 'url(#waterGradNear)');
       chip.className = 'limit-status-chip near';
-      chip.textContent = (pct === 100) ? '✨ Right at Daily Limit!' : '🌸 Approaching Limit';
+      chip.textContent = (pct === 100) ? '✨ At Exact Limit' : '🌸 Near Daily Limit';
       detail.textContent = (remaining === 0)
-        ? ('Right at ' + m + '\'s ' + formatNum(maxLim) + ' ml limit! Great monitoring, ' + g + '! 💖')
-        : (formatNum(remaining) + ' ml remaining before ' + m + '\'s limit. Such careful work, ' + g + '! 💕');
+        ? ('Right at ' + m + '\'s ' + formatNum(maxLim) + ' ml limit. Good job, ' + pet + '!')
+        : (formatNum(remaining) + ' ml left before limit. Doing great, ' + pet + '!');
       alertBanner.style.display = 'none';
     } else {
       waveFront.setAttribute('fill', 'url(#waterGradSafe)');
       chip.className = 'limit-status-chip safe';
       chip.textContent = '✨ Safe Within Limit';
-      detail.textContent = formatNum(remaining) + ' ml remaining today. You\'re taking such sweet care of ' + m + ', ' + g + '! 💖';
+      detail.textContent = formatNum(remaining) + ' ml remaining today. Doing amazing, ' + pet + '! 💕';
       alertBanner.style.display = 'none';
     }
 
-    // Dual Progress & Overflow Graphical Bar
     var normalBar = document.getElementById('dualMeterNormal');
     var overflowBar = document.getElementById('dualMeterOverflow');
     var marker = document.getElementById('dualMeterMarker');
-    document.getElementById('dualMeterMidLabel').textContent = 'Max Limit: ' + formatNum(maxLim) + ' ml';
+    document.getElementById('dualMeterMidLabel').textContent = 'Limit: ' + formatNum(maxLim) + ' ml';
     document.getElementById('dualMeterRightLabel').textContent = isExceeded
-      ? ('+' + formatNum(exceededBy) + ' ml over')
+      ? ('+' + formatNum(exceededBy) + ' ml')
       : (pct + '%');
 
     if (!isExceeded) {
@@ -787,7 +969,6 @@
       overflowBar.style.width = '0%';
       marker.style.display = 'none';
     } else {
-      // Scale total width to waterTotal so both [Base Limit] and [+Overflow] segments are proportionally visible!
       var baseRatio = (maxLim / water) * 100;
       var overRatio = 100 - baseRatio;
       normalBar.style.width = baseRatio.toFixed(1) + '%';
@@ -796,27 +977,21 @@
       marker.style.left = baseRatio.toFixed(1) + '%';
     }
 
-    // Trio Summary Boxes
     document.getElementById('trioWaterVal').textContent = formatNum(water) + ' ml';
     document.getElementById('trioWaterCount').textContent = (d.waterCount || 0) + (d.waterCount === 1 ? ' entry' : ' entries');
-
     document.getElementById('trioUrineVal').textContent = formatNum(urine) + ' ml';
     document.getElementById('trioUrineCount').textContent = (d.urineCount || 0) + (d.urineCount === 1 ? ' check' : ' checks');
 
     var net = water - urine;
-    var netPrefix = net > 0 ? '+' : '';
-    document.getElementById('trioBalanceVal').textContent = netPrefix + formatNum(net) + ' ml';
-    var outRatio = water > 0 ? Math.round((urine * 100) / water) + '% out/in' : 'In − Out';
-    document.getElementById('trioRatioText').textContent = outRatio;
+    document.getElementById('trioBalanceVal').textContent = (net > 0 ? '+' : '') + formatNum(net) + ' ml';
+    document.getElementById('trioRatioText').textContent = water > 0 ? (Math.round((urine * 100) / water) + '% out/in') : 'In − Out';
 
-    // Mini Snapshot Proportional Bars
     var maxCompare = Math.max(maxLim, water, urine, 100);
     document.getElementById('snapWaterLabel').textContent = formatNum(water) + ' ml';
     document.getElementById('snapUrineLabel').textContent = formatNum(urine) + ' ml';
     document.getElementById('snapWaterBar').style.width = Math.min(100, (water / maxCompare) * 100).toFixed(1) + '%';
     document.getElementById('snapUrineBar').style.width = Math.min(100, (urine / maxCompare) * 100).toFixed(1) + '%';
 
-    // Timeline Logs (Show newest at top)
     var logs = (d.logs || []).slice().reverse();
     document.getElementById('timelineCountBadge').textContent = logs.length;
     var listEl = document.getElementById('homeTimelineList');
@@ -824,9 +999,9 @@
     if (logs.length === 0) {
       listEl.innerHTML =
         '<div class="empty-cute-state">' +
-        '<div class="big-icon">🌸💧🌼</div>' +
-        '<div style="font-weight:800; font-size:13.5px; color:var(--text-main);">No entries recorded for this day yet</div>' +
-        '<div style="font-size:12px; margin-top:4px;">Tap <strong>+ Log Water</strong> or <strong>+ Log Urine</strong> above, my sweet ' + escapeHtml(g) + '! 💖</div>' +
+        '<div style="font-size:28px; margin-bottom:4px;">💧🌼</div>' +
+        '<div style="font-weight:800; font-size:13px; color:var(--text-main);">No logs for this day yet</div>' +
+        '<div style="font-size:11.5px; margin-top:3px;">Tap <strong>+ Log Water</strong> or <strong>+ Log Urine</strong> above, ' + escapeHtml(pet) + ' 💖</div>' +
         '</div>';
     } else {
       var html = '';
@@ -835,7 +1010,7 @@
         var isUrine = item.logType === 'URINE';
         var rowCls = isUrine ? 'urine-row' : 'water-row';
         var icon = isUrine ? '🌼' : '💧';
-        var typeTitle = isUrine ? 'Urine Output' : 'Water Intake';
+        var typeTitle = isUrine ? 'Urine Out' : 'Water In';
         var sub = item.subType ? (' • ' + escapeHtml(item.subType)) : '';
         var notePart = item.note ? (' — "' + escapeHtml(item.note) + '"') : '';
 
@@ -860,41 +1035,33 @@
       var editBtns = listEl.querySelectorAll('.edit-log-btn');
       for (var e = 0; e < editBtns.length; e++) {
         editBtns[e].addEventListener('click', function () {
-          var id = Number(this.getAttribute('data-id'));
-          startEditingLog(id);
+          startEditingLog(Number(this.getAttribute('data-id')));
         });
       }
 
       var delBtns = listEl.querySelectorAll('.del-log-btn');
       for (var x = 0; x < delBtns.length; x++) {
         delBtns[x].addEventListener('click', function () {
-          var id = Number(this.getAttribute('data-id'));
-          handleDeleteLog(id);
+          handleDeleteLog(Number(this.getAttribute('data-id')));
         });
       }
     }
   }
 
-  // Smooth 60fps Liquid Sine Wave Animation Inside Crystal Heart-Cup!
   function startLiquidWaveAnimation() {
     var frontEl = document.getElementById('liquidWaveFront');
     var backEl = document.getElementById('liquidWaveBack');
 
     function frame() {
       state.wavePhase += 0.065;
-      var diff = state.targetWavePct - state.displayedWavePct;
-      state.displayedWavePct += diff * 0.1;
+      state.displayedWavePct += (state.targetWavePct - state.displayedWavePct) * 0.1;
 
       var clampedPct = Math.max(0, Math.min(104, state.displayedWavePct));
-      // y=141 is empty bottom, y=28 is 100% Max Limit rim, y=23 is overflowing crown!
       var topY = 141 - (clampedPct / 100.0) * (141 - 28);
-      var amp = clampedPct <= 0.5 ? 0 : 3.6;
+      var amp = clampedPct <= 0.5 ? 0 : 3.4;
 
-      var dFront = buildWavePath(topY, amp, state.wavePhase);
-      var dBack = buildWavePath(topY - 2, amp * 1.1, -state.wavePhase + 1.4);
-
-      if (frontEl) frontEl.setAttribute('d', dFront);
-      if (backEl) backEl.setAttribute('d', dBack);
+      if (frontEl) frontEl.setAttribute('d', buildWavePath(topY, amp, state.wavePhase));
+      if (backEl) backEl.setAttribute('d', buildWavePath(topY - 2, amp * 1.1, -state.wavePhase + 1.4));
 
       requestAnimationFrame(frame);
     }
@@ -902,9 +1069,7 @@
   }
 
   function buildWavePath(baseY, amp, phase) {
-    if (baseY >= 140.5) {
-      return 'M0,145 L130,145 L130,150 L0,150 Z';
-    }
+    if (baseY >= 140.5) return 'M0,145 L130,145 L130,150 L0,150 Z';
     var pts = ['M 0 ' + baseY.toFixed(1)];
     for (var x = 0; x <= 130; x += 10) {
       var y = baseY + Math.sin((x / 22.0) + phase) * amp;
@@ -915,7 +1080,7 @@
   }
 
   // =========================================================================
-  // 7. RECORD FORM: WATER & URINE, DEFAULT CURRENT TIME + CUSTOM TIME, PRAISE
+  // 7. RECORD FORM (FAST, CLUTTER-FREE, PET-NAME FEEDBACK ON ALL INPUTS)
   // =========================================================================
   function bindRecordForm() {
     document.getElementById('switchWaterBtn').addEventListener('click', function () {
@@ -969,13 +1134,11 @@
       updateFormLivePreviewAndWhisper('amount');
     });
 
-    // Time Quick Pills (Default: Right Now, or -15m, -30m, -60m, or Custom!)
     var timePills = document.querySelectorAll('#page-log .time-quick-pill');
     for (var i = 0; i < timePills.length; i++) {
       timePills[i].addEventListener('click', function () {
         CareDB.haptic();
-        var offset = this.getAttribute('data-offset');
-        handleTimeQuickSelect(offset);
+        handleTimeQuickSelect(this.getAttribute('data-offset'));
       });
     }
 
@@ -994,9 +1157,7 @@
     });
 
     document.getElementById('logNoteInput').addEventListener('input', function () {
-      if (this.value.trim().length > 0) {
-        updateFormLivePreviewAndWhisper('note');
-      }
+      if (this.value.trim().length > 0) updateFormLivePreviewAndWhisper('note');
     });
 
     document.getElementById('cancelEditBtn').addEventListener('click', function () {
@@ -1009,7 +1170,6 @@
       handleSaveFluidLog();
     });
 
-    // Initial render of presets, subtypes & default current time
     setFormLogType('WATER', false);
     snapTimeToCurrentNow(false);
   }
@@ -1018,12 +1178,13 @@
     state.form.logType = type;
     var isUrine = type === 'URINE';
 
-    var wBtn = document.getElementById('switchWaterBtn');
-    var uBtn = document.getElementById('switchUrineBtn');
-    wBtn.className = 'type-switch-btn' + (!isUrine ? ' active-water' : '');
-    uBtn.className = 'type-switch-btn' + (isUrine ? ' active-urine' : '');
+    document.getElementById('switchWaterBtn').className = 'type-switch-btn' + (!isUrine ? ' active-water' : '');
+    document.getElementById('switchUrineBtn').className = 'type-switch-btn' + (isUrine ? ' active-urine' : '');
 
-    // Render presets
+    // Contextual medical note on Record tab
+    var medPool = isUrine ? URINE_RECORD_TIPS : WATER_RECORD_TIPS;
+    document.getElementById('logMedTipText').textContent = medPool[state.logTipIdx % medPool.length];
+
     var presets = isUrine ? URINE_PRESETS : WATER_PRESETS;
     var pContainer = document.getElementById('presetChipsContainer');
     var pHtml = '';
@@ -1051,13 +1212,10 @@
       });
     }
 
-    // Render subtypes
     var subtypes = isUrine ? URINE_SUBTYPES : WATER_SUBTYPES;
-    if (!state.form.editingId) {
-      state.form.subType = stripLeadingEmoji(subtypes[0]);
-    }
+    if (!state.form.editingId) state.form.subType = stripLeadingEmoji(subtypes[0]);
     document.getElementById('subtypeGroupLabel').textContent =
-      isUrine ? '🌼 Urine Shade (Optional Helpful Detail)' : '🌸 Drink Kind (Optional)';
+      isUrine ? '🌼 Urine Shade (Clinical Helper)' : '🌸 Drink Type (Optional)';
 
     var sContainer = document.getElementById('subtypeChipsContainer');
     var sHtml = '';
@@ -1068,13 +1226,17 @@
     }
     sContainer.innerHTML = sHtml;
     var sEls = sContainer.querySelectorAll('.subtype-pill');
-    for (var m = 0; m < sEls.length; m++) {
-      sEls[m].addEventListener('click', function () {
+    for (var n = 0; n < sEls.length; n++) {
+      sEls[n].addEventListener('click', function () {
         CareDB.haptic();
         state.form.subType = this.getAttribute('data-sub');
         var allP = sContainer.querySelectorAll('.subtype-pill');
         for (var z = 0; z < allP.length; z++) {
           allP[z].classList.toggle('active', allP[z].getAttribute('data-sub') === state.form.subType);
+        }
+        if (state.form.subType.indexOf('Amber') >= 0) {
+          document.getElementById('logMedTipText').textContent =
+            'Clinical note: Dark/amber urine can indicate concentrated urine or mild dehydration — helpful to share with Mom\'s doctor if it persists.';
         }
         updateFormLivePreviewAndWhisper('subtype');
       });
@@ -1092,17 +1254,14 @@
   function highlightSelectedPreset() {
     var chips = document.querySelectorAll('#presetChipsContainer .preset-chip');
     for (var i = 0; i < chips.length; i++) {
-      var ml = parseInt(chips[i].getAttribute('data-ml'), 10);
-      chips[i].classList.toggle('selected', ml === state.form.amountMl);
+      chips[i].classList.toggle('selected', parseInt(chips[i].getAttribute('data-ml'), 10) === state.form.amountMl);
     }
   }
 
   function updateSaveButtonLabel() {
-    var m = getMomName();
     var isUrine = state.form.logType === 'URINE';
     var prefix = state.form.editingId ? 'Update ' : 'Save ';
-    var noun = isUrine ? 'Urine Output' : 'Water Intake';
-    document.getElementById('saveFluidBtnLabel').textContent = prefix + noun + ' for ' + m;
+    document.getElementById('saveFluidBtnLabel').textContent = prefix + (isUrine ? 'Urine Output' : 'Water Intake');
   }
 
   function snapTimeToCurrentNow(showWhisper) {
@@ -1110,14 +1269,11 @@
     state.form.isTimeAutoNow = true;
     state.form.selectedOffsetTag = 'now';
     document.getElementById('logTimeInput').value = toLocalTimeLabel(now);
-    // Use activeDateKey if user navigated to another date, otherwise today
     var todayKey = toLocalDateKey(now);
     document.getElementById('logDateInput').value =
       (state.activeDateKey && state.activeDateKey !== todayKey) ? state.activeDateKey : todayKey;
     syncTimePillsUI();
-    if (showWhisper) {
-      updateFormLivePreviewAndWhisper('time_now');
-    }
+    if (showWhisper) updateFormLivePreviewAndWhisper('time_now');
   }
 
   function handleTimeQuickSelect(offsetTag) {
@@ -1149,29 +1305,22 @@
       pills[i].classList.toggle('active', pills[i].getAttribute('data-offset') === state.form.selectedOffsetTag);
     }
     var badge = document.getElementById('timeModeBadge');
-    if (state.form.isTimeAutoNow) {
-      badge.className = 'time-mode-badge';
-      badge.textContent = 'Default: Current Time ✨';
-    } else {
-      badge.className = 'time-mode-badge custom';
-      badge.textContent = 'Custom Time Set ✏️';
-    }
+    badge.className = 'time-mode-badge' + (state.form.isTimeAutoNow ? '' : ' custom');
+    badge.textContent = state.form.isTimeAutoNow ? 'Default: Current Time' : 'Custom Time Set';
   }
 
   function startAutoCurrentTimeTicker() {
     setInterval(function () {
       if (state.form.isTimeAutoNow && !state.form.editingId) {
-        var now = new Date();
         var tInput = document.getElementById('logTimeInput');
         if (tInput && document.activeElement !== tInput) {
-          tInput.value = toLocalTimeLabel(now);
+          tInput.value = toLocalTimeLabel(new Date());
         }
       }
     }, 15000);
   }
 
   function updateFormLivePreviewAndWhisper(triggerReason) {
-    var g = getGirlName();
     var m = getMomName();
     var amt = parseInt(document.getElementById('amountMlInput').value, 10) || state.form.amountMl || 0;
     var previewEl = document.getElementById('liveLimitPreview');
@@ -1192,55 +1341,45 @@
       var pct = maxLim > 0 ? Math.round((projected * 100) / maxLim) : 0;
 
       if (projected > maxLim) {
-        var over = projected - maxLim;
         previewEl.className = 'limit-preview-line warn';
-        previewEl.textContent = '⚠️ After this +' + formatNum(amt) + ' ml: ' + formatNum(projected) + ' / ' + formatNum(maxLim) + ' ml (+' + formatNum(over) + ' ml over limit — allowed & highlighted!)';
+        previewEl.textContent = '⚠️ Projected: ' + formatNum(projected) + ' / ' + formatNum(maxLim) + ' ml (+' + formatNum(projected - maxLim) + ' ml over limit)';
       } else {
         previewEl.className = 'limit-preview-line';
-        previewEl.textContent = '💧 After this +' + formatNum(amt) + ' ml: ' + formatNum(projected) + ' / ' + formatNum(maxLim) + ' ml (' + pct + '% of ' + m + '\'s max limit)';
+        previewEl.textContent = '💧 Projected: ' + formatNum(projected) + ' / ' + formatNum(maxLim) + ' ml (' + pct + '% of daily limit)';
       }
     } else {
       var baseUrine = (daySummary ? daySummary.urineTotalMl : 0);
       previewEl.className = 'limit-preview-line';
-      previewEl.textContent = '🌼 Recording ' + formatNum(amt) + ' ml Urine Output (Today so far: ' + formatNum(baseUrine) + ' ml)';
+      previewEl.textContent = '🌼 Logging ' + formatNum(amt) + ' ml Urine Output (Day so far: ' + formatNum(baseUrine) + ' ml)';
     }
 
     if (!triggerReason) return;
 
+    var pet = nextPetName();
     var msg = '';
     if (triggerReason === 'amount' || triggerReason === 'preset') {
-      if (state.form.logType === 'WATER') {
-        msg = 'Good girl, ' + g + '! Measuring ' + formatNum(amt) + ' ml for ' + m + ' so carefully—I am SO proud of how loving and attentive you are! 💖';
-      } else {
-        msg = 'Such a good girl, ' + g + '! Checking ' + formatNum(amt) + ' ml of ' + m + '\'s output helps her care so much—I\'m endlessly proud of you! 🌼💕';
-      }
+      msg = 'Good girl, ' + pet + '! Measuring ' + formatNum(amt) + ' ml carefully — I\'m so proud of you! 💖';
     } else if (triggerReason === 'time') {
-      var tVal = document.getElementById('logTimeInput').value;
-      msg = 'Aww ' + g + ', adjusting the exact log time to ' + format12Hour(tVal) + ' shows how responsible and caring you are! Good girl! 🕒💖';
+      msg = 'Logging the exact time (' + format12Hour(document.getElementById('logTimeInput').value) + ') — so attentive, ' + pet + '! 🕒💕';
     } else if (triggerReason === 'time_now') {
-      msg = 'Synced right to current time for you, my sweet ' + g + '! You\'re doing amazing taking care of ' + m + '! ✨💕';
+      msg = 'Set to right now for you, ' + pet + '! Doing amazing with ' + m + '! ✨';
     } else if (triggerReason === 'subtype') {
-      msg = 'Look at my smart good girl ' + g + ' adding "' + state.form.subType + '" details! ' + m + ' couldn\'t ask for a better daughter! 🌸💖';
+      msg = 'Added "' + state.form.subType + '" — good girl, ' + pet + ', proud of your thoroughness! 🌸';
     } else if (triggerReason === 'note') {
-      msg = 'Writing gentle care notes for ' + m + ' too?! ' + g + ', you are truly an angel and I\'m SO proud of you! 💌👑';
+      msg = 'Helpful care note added — you\'re taking wonderful care of ' + m + ', ' + pet + '! 📝💖';
     } else if (triggerReason === 'switch') {
-      msg = (state.form.logType === 'URINE')
-        ? ('Ready to record ' + m + '\'s urine output, my sweet good girl ' + g + '! You\'re doing such an awesome job! 🌼💖')
-        : ('Ready to record ' + m + '\'s water intake, my precious ' + g + '! So proud of you every single step! 💧💖');
+      msg = 'Ready to log ' + (state.form.logType === 'URINE' ? 'urine output' : 'water intake') + ', ' + pet + ' — proud of you! 💕';
     }
 
-    if (msg) {
-      triggerLiveWhisper('liveWhisperText', 'liveWhisperBox', msg);
-    }
+    if (msg) triggerCompactWhisper('liveWhisperText', 'liveWhisperBox', msg);
   }
 
   function handleSaveFluidLog() {
-    var g = getGirlName();
+    var pet = nextPetName();
     var m = getMomName();
     var amt = parseInt(document.getElementById('amountMlInput').value, 10);
     if (isNaN(amt) || amt <= 0) {
-      triggerLiveWhisper('liveWhisperText', 'liveWhisperBox',
-        'Sweetheart ' + g + ', enter a number above 0 ml so I can save it for ' + m + '! 💕');
+      triggerCompactWhisper('liveWhisperText', 'liveWhisperBox', 'Enter an amount above 0 ml, ' + pet + '! 💕');
       return;
     }
 
@@ -1251,13 +1390,10 @@
     var note = document.getElementById('logNoteInput').value.trim();
     var logType = state.form.logType;
 
-    var res;
     var wasEdit = Boolean(state.form.editingId);
-    if (wasEdit) {
-      res = CareDB.updateLog(state.form.editingId, logType, amt, loggedAt, dateKey, timeLabel, subType, note);
-    } else {
-      res = CareDB.addLog(logType, amt, loggedAt, dateKey, timeLabel, subType, note);
-    }
+    var res = wasEdit
+      ? CareDB.updateLog(state.form.editingId, logType, amt, loggedAt, dateKey, timeLabel, subType, note)
+      : CareDB.addLog(logType, amt, loggedAt, dateKey, timeLabel, subType, note);
 
     if (res && res.ok) {
       state.activeDateKey = dateKey;
@@ -1269,18 +1405,22 @@
 
       var daily = res.daily || state.dailyData;
       var isExceeded = daily && daily.isLimitExceeded;
-      var exceededBy = daily ? daily.exceededByMl : 0;
 
-      launchHeartConfetti();
-      var praise = pickCelebrationPraise(logType, amt, isExceeded, exceededBy);
-      var summaryLine = (wasEdit ? 'Updated: ' : 'Saved: ') +
-        formatNum(amt) + ' ml ' + (logType === 'URINE' ? 'Urine Output 🌼' : 'Water Intake 💧') +
-        ' at ' + format12Hour(timeLabel);
-      if (logType === 'WATER' && daily) {
-        summaryLine += ' • Day Total: ' + formatNum(daily.waterTotalMl) + ' / ' + formatNum(daily.maxWaterLimitMl) + ' ml';
+      launchHeartConfetti(10);
+
+      if (logType === 'WATER' && isExceeded) {
+        showFloatingToast(
+          '⚠️💖',
+          'Good girl for logging accurately, ' + pet + '!',
+          '+' + formatNum(amt) + ' ml saved • Note: ' + m + ' is +' + formatNum(daily.exceededByMl) + ' ml over limit'
+        );
+      } else {
+        showFloatingToast(
+          logType === 'URINE' ? '🌼💖' : '💧💖',
+          'Good girl, ' + pet + '! So proud of you!',
+          (wasEdit ? 'Updated ' : 'Logged ') + formatNum(amt) + ' ml ' + (logType === 'URINE' ? 'Urine Output' : 'Water Intake') + ' at ' + format12Hour(timeLabel)
+        );
       }
-
-      showPraiseModal(praise.emoji, praise.headline, praise.body, summaryLine, logType === 'WATER' && isExceeded);
       switchTab('page-home');
     }
   }
@@ -1316,8 +1456,8 @@
     setFormLogType(target.logType, false);
     syncTimePillsUI();
     switchTab('page-log');
-    triggerLiveWhisper('liveWhisperText', 'liveWhisperBox',
-      'Editing carefully to keep ' + getMomName() + '\'s chart 100% accurate—such a thorough good girl, ' + getGirlName() + '! 💖');
+    triggerCompactWhisper('liveWhisperText', 'liveWhisperBox',
+      'Keeping the chart accurate — good girl, ' + nextPetName() + '! 💖');
   }
 
   function resetEditMode() {
@@ -1331,31 +1471,353 @@
 
   function handleDeleteLog(logId) {
     CareDB.haptic();
-    if (!confirm('Remove this entry from ' + getMomName() + '\'s log, sweet ' + getGirlName() + '?')) {
+    if (!confirm('Delete this entry from ' + getMomName() + '\'s timeline?')) return;
+    var res = CareDB.deleteLog(logId, state.activeDateKey);
+    if (res && res.ok) refreshAllViews();
+  }
+
+  // =========================================================================
+  // 8. REMINDERS & TIMERS SECTION (REAL ANDROID PUSH NOTIFICATIONS!)
+  // =========================================================================
+  function bindRemindersAndTimers() {
+    document.getElementById('enableNotifPermBtn').addEventListener('click', function () {
+      CareDB.requestNotifPermission();
+    });
+
+    document.getElementById('testPushNotifBtn').addEventListener('click', function () {
+      var res = CareDB.sendTestPush();
+      if (res && res.ok) {
+        showFloatingToast('🔔💖', 'Push Sent, ' + nextPetName() + '!', 'Check your phone\'s top notification bar!');
+      } else if (res && res.message) {
+        showFloatingToast('🔔', 'Allow Notifications', res.message);
+      }
+    });
+
+    // Quick Countdown Timer Presets (15m, 30m, 45m, 1h, 2h)
+    var tBtns = document.querySelectorAll('.timer-quick-btn');
+    for (var i = 0; i < tBtns.length; i++) {
+      tBtns[i].addEventListener('click', function () {
+        var mins = parseInt(this.getAttribute('data-mins'), 10) || 30;
+        startCountdownMinutes(mins);
+      });
+    }
+
+    document.getElementById('startCustomTimerBtn').addEventListener('click', function () {
+      var inp = document.getElementById('customTimerMinsInput');
+      var mins = parseInt(inp.value, 10);
+      if (isNaN(mins) || mins <= 0) {
+        showFloatingToast('⏱️', 'Pick Minutes, ' + nextPetName(), 'Enter minutes (e.g. 20) to start your countdown!');
+        return;
+      }
+      inp.value = '';
+      startCountdownMinutes(mins);
+    });
+
+    // 1-Tap Reminder Templates
+    var tplBtns = document.querySelectorAll('.quick-rem-tpl');
+    for (var j = 0; j < tplBtns.length; j++) {
+      tplBtns[j].addEventListener('click', function () {
+        var title = this.getAttribute('data-title');
+        var cat = this.getAttribute('data-cat') || 'WATER';
+        var mode = this.getAttribute('data-mode') || 'DAILY';
+        var hr = parseInt(this.getAttribute('data-hr'), 10) || 8;
+        var mn = parseInt(this.getAttribute('data-min'), 10) || 0;
+        var iv = parseInt(this.getAttribute('data-int'), 10) || 120;
+
+        var res = CareDB.addReminder(title, cat, mode, hr, mn, iv);
+        if (res && res.ok) {
+          state.reminders = res.reminders || [];
+          renderRemindersList();
+          showFloatingToast('⏰💖', 'Reminder Set, ' + nextPetName() + '!', '"' + title + '" push alert scheduled!');
+        }
+      });
+    }
+
+    // Custom Reminder Category Pills
+    var catBtns = document.querySelectorAll('#remCategoryPills .subtype-pill');
+    for (var c = 0; c < catBtns.length; c++) {
+      catBtns[c].addEventListener('click', function () {
+        CareDB.haptic();
+        state.remBuilder.category = this.getAttribute('data-cat');
+        for (var z = 0; z < catBtns.length; z++) {
+          catBtns[z].classList.toggle('active', catBtns[z].getAttribute('data-cat') === state.remBuilder.category);
+        }
+      });
+    }
+
+    // Daily vs Interval Mode
+    var dailyBtn = document.getElementById('remModeDailyBtn');
+    var intBtn = document.getElementById('remModeIntervalBtn');
+    dailyBtn.addEventListener('click', function () {
+      CareDB.haptic();
+      state.remBuilder.mode = 'DAILY';
+      dailyBtn.classList.add('active');
+      intBtn.classList.remove('active');
+      document.getElementById('remDailyTimeBox').style.display = 'block';
+      document.getElementById('remIntervalBox').style.display = 'none';
+    });
+
+    intBtn.addEventListener('click', function () {
+      CareDB.haptic();
+      state.remBuilder.mode = 'INTERVAL';
+      intBtn.classList.add('active');
+      dailyBtn.classList.remove('active');
+      document.getElementById('remDailyTimeBox').style.display = 'none';
+      document.getElementById('remIntervalBox').style.display = 'block';
+    });
+
+    document.getElementById('addReminderBtn').addEventListener('click', function () {
+      var titleEl = document.getElementById('remTitleInput');
+      var title = titleEl.value.trim();
+      if (!title) {
+        var defaultMap = {
+          WATER: 'Give ' + getMomName() + ' Water Sip',
+          URINE: 'Check ' + getMomName() + '\'s Urine Output',
+          MEDS: getMomName() + '\'s Medicine & Sip',
+          CHECK: 'Fluid Balance Care Check'
+        };
+        title = defaultMap[state.remBuilder.category] || 'Mom Care Check';
+      }
+
+      var tParts = (document.getElementById('remTimeInput').value || '09:00').split(':');
+      var hr = parseInt(tParts[0], 10) || 9;
+      var mn = parseInt(tParts[1], 10) || 0;
+      var iv = parseInt(document.getElementById('remIntervalSelect').value, 10) || 120;
+
+      var res = CareDB.addReminder(title, state.remBuilder.category, state.remBuilder.mode, hr, mn, iv);
+      if (res && res.ok) {
+        titleEl.value = '';
+        state.reminders = res.reminders || [];
+        renderRemindersList();
+        launchHeartConfetti(8);
+        showFloatingToast('🔔💖', 'Push Reminder Saved, ' + nextPetName() + '!',
+          '"' + title + '" is active — proud of how organized you are!');
+      }
+    });
+  }
+
+  function startCountdownMinutes(mins) {
+    var label = document.getElementById('timerLabelInput').value.trim() || ('Check ' + getMomName() + '\'s Care');
+    var res = CareDB.startTimer(label, mins * 60);
+    if (res && res.ok) {
+      state.activeTimers = res.timers || [];
+      renderActiveTimers();
+      showFloatingToast('⏱️💖', mins + 'm Timer Started, ' + nextPetName() + '!',
+        'You\'ll get a push alert even if the phone is locked!');
+    }
+  }
+
+  function refreshRemindersAndTimersView() {
+    var res = CareDB.getRemindersAndTimers();
+    if (res && res.ok) {
+      state.notifGranted = Boolean(res.notifGranted);
+      state.reminders = res.reminders || [];
+      state.activeTimers = res.timers || [];
+      updateNotifPermissionStrip();
+      renderActiveTimers();
+      renderRemindersList();
+    }
+  }
+
+  function updateNotifPermissionStrip() {
+    var dot = document.getElementById('notifStatusDot');
+    var txt = document.getElementById('notifStatusText');
+    var btn = document.getElementById('enableNotifPermBtn');
+
+    if (state.notifGranted) {
+      dot.textContent = '🟢';
+      txt.textContent = 'Push Notifications Active';
+      btn.style.display = 'none';
+    } else {
+      dot.textContent = '🟠';
+      txt.textContent = 'Notifications Blocked — Tap Allow';
+      btn.style.display = 'inline-block';
+    }
+  }
+
+  window.__onNotifPermissionChanged = function (granted) {
+    state.notifGranted = Boolean(granted);
+    updateNotifPermissionStrip();
+  };
+
+  function renderActiveTimers() {
+    var box = document.getElementById('activeTimersContainer');
+    var now = Date.now();
+    var running = (state.activeTimers || []).filter(function (t) { return t.targetAt > now; });
+
+    if (running.length === 0) {
+      box.innerHTML = '';
       return;
     }
-    var res = CareDB.deleteLog(logId, state.activeDateKey);
-    if (res && res.ok) {
-      refreshAllViews();
+
+    var html = '';
+    for (var i = 0; i < running.length; i++) {
+      var t = running[i];
+      var remSecs = Math.max(0, Math.ceil((t.targetAt - now) / 1000));
+      html +=
+        '<div class="active-timer-card" data-tid="' + t.id + '">' +
+          '<div>' +
+            '<div style="font-size:12px; font-weight:800; color:var(--text-main);">⏱️ ' + escapeHtml(t.label) + '</div>' +
+            '<div class="timer-countdown-digits" data-target="' + t.targetAt + '">' + formatCountdown(remSecs) + '</div>' +
+          '</div>' +
+          '<button type="button" class="mini-action-pill cancel-timer-btn" data-id="' + t.id + '">✖ Cancel</button>' +
+        '</div>';
+    }
+    box.innerHTML = html;
+
+    var cBtns = box.querySelectorAll('.cancel-timer-btn');
+    for (var j = 0; j < cBtns.length; j++) {
+      cBtns[j].addEventListener('click', function () {
+        var id = Number(this.getAttribute('data-id'));
+        var res = CareDB.cancelTimer(id);
+        if (res && res.ok) {
+          state.activeTimers = res.timers || [];
+          renderActiveTimers();
+        }
+      });
+    }
+  }
+
+  function startActiveTimersCountdownTicker() {
+    setInterval(function () {
+      if (!state.activeTimers || state.activeTimers.length === 0) return;
+      var now = Date.now();
+      var digits = document.querySelectorAll('.timer-countdown-digits');
+      var anyExpired = false;
+
+      for (var i = 0; i < digits.length; i++) {
+        var target = Number(digits[i].getAttribute('data-target'));
+        var left = Math.ceil((target - now) / 1000);
+        if (left <= 0) {
+          anyExpired = true;
+          digits[i].textContent = '00:00';
+        } else {
+          digits[i].textContent = formatCountdown(left);
+        }
+      }
+
+      if (anyExpired) {
+        state.activeTimers = state.activeTimers.filter(function (t) { return t.targetAt > now; });
+        renderActiveTimers();
+        if (!hasNativeSqlite) {
+          showFloatingToast('⏱️💖', 'Timer Finished, ' + nextPetName() + '!', 'Time to check on ' + getMomName() + '!');
+        }
+      }
+    }, 1000);
+  }
+
+  function renderRemindersList() {
+    var box = document.getElementById('remindersListContainer');
+    var list = state.reminders || [];
+
+    if (list.length === 0) {
+      box.innerHTML =
+        '<div class="empty-cute-state" style="padding:12px;">' +
+        'No scheduled reminders yet — tap any quick preset above or add your own, ' + escapeHtml(PET_NAMES[0]) + '! 🔔' +
+        '</div>';
+      return;
+    }
+
+    var catIcons = { WATER: '💧', URINE: '🌼', MEDS: '💊', CHECK: '🩺' };
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      var icon = catIcons[r.category] || '💧';
+      var schedText = '';
+      if (r.scheduleType === 'INTERVAL') {
+        var hrs = Math.round((r.intervalMinutes || 120) / 60 * 10) / 10;
+        schedText = '🔁 Repeats every ' + (hrs >= 1 ? (hrs + (hrs === 1 ? ' hour' : ' hours')) : (r.intervalMinutes + ' mins'));
+      } else {
+        schedText = '🕒 Daily at ' + format12Hour(pad2(r.hourOfDay) + ':' + pad2(r.minuteOfHour));
+      }
+
+      html +=
+        '<div class="reminder-item-card">' +
+          '<div style="flex:1; min-width:0;">' +
+            '<div style="font-size:13.2px; font-weight:800; color:var(--text-main);">' + icon + ' ' + escapeHtml(r.title) + '</div>' +
+            '<div style="font-size:11px; font-weight:700; color:var(--text-muted); margin-top:2px;">' + escapeHtml(schedText) + '</div>' +
+          '</div>' +
+          '<div style="display:flex; align-items:center; gap:8px;">' +
+            '<button type="button" class="rem-switch' + (r.enabled ? ' on' : '') + '" data-id="' + r.id + '" data-en="' + (r.enabled ? '1' : '0') + '">' +
+              '<span class="rem-switch-knob"></span>' +
+            '</button>' +
+            '<button type="button" class="icon-mini-btn del-rem-btn" data-id="' + r.id + '">🗑️</button>' +
+          '</div>' +
+        '</div>';
+    }
+    box.innerHTML = html;
+
+    var toggles = box.querySelectorAll('.rem-switch');
+    for (var t = 0; t < toggles.length; t++) {
+      toggles[t].addEventListener('click', function () {
+        var id = Number(this.getAttribute('data-id'));
+        var cur = this.getAttribute('data-en') === '1';
+        var res = CareDB.toggleReminder(id, !cur);
+        if (res && res.ok) {
+          state.reminders = res.reminders || [];
+          renderRemindersList();
+        }
+      });
+    }
+
+    var dels = box.querySelectorAll('.del-rem-btn');
+    for (var d = 0; d < dels.length; d++) {
+      dels[d].addEventListener('click', function () {
+        var id = Number(this.getAttribute('data-id'));
+        var res = CareDB.deleteReminder(id);
+        if (res && res.ok) {
+          state.reminders = res.reminders || [];
+          renderRemindersList();
+        }
+      });
     }
   }
 
   // =========================================================================
-  // 8. GRAPHICAL DAILY RESULTS (SVG CHARTS: CUMULATIVE, TIME BLOCKS, 7-DAY)
+  // 9. GRAPHICAL CHARTS (DARK-MODE AWARE SVG + CLINICAL INSIGHT)
   // =========================================================================
+  function updateChartMedicalInsight() {
+    var el = document.getElementById('chartMedInsightText');
+    if (!el) return;
+    var d = state.dailyData;
+
+    if (state.chartTipIdx === 0 && d && (d.waterTotalMl > 0 || d.urineTotalMl > 0)) {
+      var ratio = d.waterTotalMl > 0 ? Math.round((d.urineTotalMl * 100) / d.waterTotalMl) : 0;
+      var netStr = (d.netBalanceMl > 0 ? '+' : '') + formatNum(d.netBalanceMl) + ' ml';
+      el.textContent =
+        'Today\'s snapshot: Water In ' + formatNum(d.waterTotalMl) + ' ml vs. Urine Out ' + formatNum(d.urineTotalMl) +
+        ' ml (Net ' + netStr + ', Output is ' + ratio + '% of Intake). Share this chart with ' + getMomName() + '\'s doctor during checkups.';
+    } else {
+      var tip = CHART_MEDICAL_TIPS[(state.chartTipIdx) % CHART_MEDICAL_TIPS.length];
+      el.textContent = tip;
+    }
+  }
+
   function renderAllCharts() {
     var d = state.dailyData || CareDB.getDaily(state.activeDateKey).daily;
     if (!d) return;
     document.getElementById('chartMaxPill').textContent = 'Limit: ' + formatNum(d.maxWaterLimitMl) + ' ml';
 
+    updateChartMedicalInsight();
     renderCumulativeWaterChart(d);
     renderTimeOfDayBarChart(d);
     renderWeeklyTrendChart();
     renderHistoryDaysList();
   }
 
+  function chartColors() {
+    var dark = isDarkMode();
+    return {
+      grid: dark ? '#3B274F' : '#F2D7E5',
+      label: dark ? '#D5B4C7' : '#84536D',
+      limitText: dark ? '#FF94BE' : '#D92B6B',
+      dotBg: dark ? '#251832' : '#FFFFFF'
+    };
+  }
+
   function renderCumulativeWaterChart(d) {
     var box = document.getElementById('cumulativeChartBox');
+    var col = chartColors();
     var maxLim = d.maxWaterLimitMl || getMaxLimit();
     var hourly = d.hourlyWater || new Array(24).fill(0);
 
@@ -1367,21 +1829,15 @@
     }
 
     var peakY = Math.max(maxLim * 1.18, running * 1.12, 500);
-    var W = 340, H = 175;
-    var padL = 40, padR = 14, padT = 16, padB = 26;
+    var W = 340, H = 170;
+    var padL = 40, padR = 14, padT = 15, padB = 25;
     var plotW = W - padL - padR;
     var plotH = H - padT - padB;
 
-    function xForHour(hr) {
-      return padL + (hr / 23.0) * plotW;
-    }
-    function yForVal(val) {
-      return padT + plotH - (Math.min(peakY, Math.max(0, val)) / peakY) * plotH;
-    }
+    function xForHour(hr) { return padL + (hr / 23.0) * plotW; }
+    function yForVal(val) { return padT + plotH - (Math.min(peakY, Math.max(0, val)) / peakY) * plotH; }
 
     var limitY = yForVal(maxLim);
-
-    // Build polyline & area path
     var linePts = [];
     var areaPts = ['M ' + xForHour(0).toFixed(1) + ' ' + (padT + plotH).toFixed(1)];
     for (var i = 0; i < 24; i++) {
@@ -1393,58 +1849,46 @@
     areaPts.push('L ' + xForHour(23).toFixed(1) + ' ' + (padT + plotH).toFixed(1) + ' Z');
 
     var isOver = running > maxLim;
-    var strokeColor = isOver ? '#F43F5E' : '#0284C7';
+    var strokeColor = isOver ? '#FB7185' : '#38BDF8';
 
     var svg =
-      '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="175">' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="170">' +
         '<defs>' +
           '<linearGradient id="cumAreaGrad" x1="0" y1="0" x2="0" y2="1">' +
-            '<stop offset="0%" stop-color="' + (isOver ? '#FDA4AF' : '#7DD3FC') + '" stop-opacity="0.65" />' +
-            '<stop offset="100%" stop-color="#FFF0F6" stop-opacity="0.1" />' +
+            '<stop offset="0%" stop-color="' + (isOver ? '#F43F5E' : '#38BDF8') + '" stop-opacity="0.48" />' +
+            '<stop offset="100%" stop-color="' + (isOver ? '#F43F5E' : '#38BDF8') + '" stop-opacity="0.03" />' +
           '</linearGradient>' +
         '</defs>';
 
-    // Exceeded Zone Shading Above Max Limit Line
     if (limitY > padT + 4) {
-      svg += '<rect x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + (limitY - padT).toFixed(1) + '" fill="rgba(244,63,94,0.08)" rx="4" />';
+      svg += '<rect x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + (limitY - padT).toFixed(1) + '" fill="rgba(244,63,94,0.10)" rx="4" />';
     }
 
-    // Horizontal grid lines
     var steps = [0, Math.round(maxLim / 2), maxLim];
     for (var s = 0; s < steps.length; s++) {
       var gy = yForVal(steps[s]).toFixed(1);
       var isLim = (steps[s] === maxLim);
       svg += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" ' +
-             'stroke="' + (isLim ? '#FF4D8D' : '#F3D8E6') + '" stroke-width="' + (isLim ? '2' : '1') + '" ' +
+             'stroke="' + (isLim ? '#FF5E9C' : col.grid) + '" stroke-width="' + (isLim ? '2' : '1') + '" ' +
              (isLim ? 'stroke-dasharray="5,3"' : '') + ' />';
-      svg += '<text x="' + (padL - 5) + '" y="' + (Number(gy) + 3.5) + '" text-anchor="end" font-size="9.5" font-weight="700" fill="' + (isLim ? '#D92B6B' : '#9C6B84') + '">' + steps[s] + '</text>';
+      svg += '<text x="' + (padL - 5) + '" y="' + (Number(gy) + 3.5) + '" text-anchor="end" font-size="9.5" font-weight="700" fill="' + (isLim ? col.limitText : col.label) + '">' + steps[s] + '</text>';
     }
 
-    // Area + Curve
     svg += '<path d="' + areaPts.join(' ') + '" fill="url(#cumAreaGrad)" />';
-    svg += '<polyline fill="none" stroke="' + strokeColor + '" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" points="' + linePts.join(' ') + '" />';
+    svg += '<polyline fill="none" stroke="' + strokeColor + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="' + linePts.join(' ') + '" />';
 
-    // Highlight key hour dots where intake increased
     for (var h2 = 0; h2 < 24; h2++) {
       if ((hourly[h2] || 0) > 0) {
         var cx = xForHour(h2).toFixed(1);
         var cy = yForVal(cum[h2]).toFixed(1);
-        var dotCol = cum[h2] > maxLim ? '#E11D48' : '#0284C7';
-        svg += '<circle cx="' + cx + '" cy="' + cy + '" r="4" fill="#FFFFFF" stroke="' + dotCol + '" stroke-width="2.5" />';
+        var dotCol = cum[h2] > maxLim ? '#FB7185' : '#38BDF8';
+        svg += '<circle cx="' + cx + '" cy="' + cy + '" r="3.8" fill="' + col.dotBg + '" stroke="' + dotCol + '" stroke-width="2.3" />';
       }
     }
 
-    // X-Axis Time Labels
-    var xTicks = [
-      { h: 0, lbl: '12a' },
-      { h: 6, lbl: '6a' },
-      { h: 12, lbl: '12p' },
-      { h: 18, lbl: '6p' },
-      { h: 23, lbl: '11p' }
-    ];
+    var xTicks = [{ h: 0, lbl: '12a' }, { h: 6, lbl: '6a' }, { h: 12, lbl: '12p' }, { h: 18, lbl: '6p' }, { h: 23, lbl: '11p' }];
     for (var t = 0; t < xTicks.length; t++) {
-      var tx = xForHour(xTicks[t].h).toFixed(1);
-      svg += '<text x="' + tx + '" y="' + (H - 8) + '" text-anchor="middle" font-size="9.5" font-weight="700" fill="#8C5873">' + xTicks[t].lbl + '</text>';
+      svg += '<text x="' + xForHour(xTicks[t].h).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="9.2" font-weight="700" fill="' + col.label + '">' + xTicks[t].lbl + '</text>';
     }
 
     svg += '</svg>';
@@ -1453,10 +1897,10 @@
 
   function renderTimeOfDayBarChart(d) {
     var box = document.getElementById('hourlyBarChartBox');
+    var col = chartColors();
     var hw = d.hourlyWater || new Array(24).fill(0);
     var hu = d.hourlyUrine || new Array(24).fill(0);
 
-    // Group 24 hours into 6 intuitive 4-hour blocks for crystal-clear mobile readability!
     var blocks = [
       { label: 'Early', range: [0, 3] },
       { label: 'Morning', range: [4, 7] },
@@ -1478,50 +1922,43 @@
       if (wSum > maxBlockVal) maxBlockVal = wSum;
       if (uSum > maxBlockVal) maxBlockVal = uSum;
     });
-
     maxBlockVal = Math.ceil(maxBlockVal * 1.18 / 50) * 50;
 
-    var W = 340, H = 175;
-    var padL = 34, padR = 10, padT = 18, padB = 28;
+    var W = 340, H = 170;
+    var padL = 34, padR = 10, padT = 16, padB = 26;
     var plotW = W - padL - padR;
     var plotH = H - padT - padB;
     var slotW = plotW / blocks.length;
 
-    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="175">';
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="170">';
 
-    // Grid lines
     for (var g = 0; g <= 2; g++) {
       var val = Math.round((maxBlockVal * g) / 2);
       var gy = (padT + plotH - (g / 2.0) * plotH).toFixed(1);
-      svg += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" stroke="#F5DCE8" stroke-width="1" />';
-      svg += '<text x="' + (padL - 4) + '" y="' + (Number(gy) + 3.5) + '" text-anchor="end" font-size="9" font-weight="700" fill="#9C6B84">' + val + '</text>';
+      svg += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" stroke="' + col.grid + '" stroke-width="1" />';
+      svg += '<text x="' + (padL - 4) + '" y="' + (Number(gy) + 3.5) + '" text-anchor="end" font-size="9" font-weight="700" fill="' + col.label + '">' + val + '</text>';
     }
 
     for (var i = 0; i < blocks.length; i++) {
       var blk = blocks[i];
       var centerX = padL + i * slotW + slotW / 2;
       var barW = 13;
-
       var wH = (blk.water / maxBlockVal) * plotH;
       var uH = (blk.urine / maxBlockVal) * plotH;
-
       var wY = padT + plotH - wH;
       var uY = padT + plotH - uH;
 
-      // Water Bar
       svg += '<rect x="' + (centerX - barW - 1.5).toFixed(1) + '" y="' + wY.toFixed(1) + '" width="' + barW + '" height="' + Math.max(2, wH).toFixed(1) + '" rx="4" fill="#38BDF8" />';
       if (blk.water > 0) {
-        svg += '<text x="' + (centerX - barW / 2 - 1.5).toFixed(1) + '" y="' + (wY - 3).toFixed(1) + '" text-anchor="middle" font-size="8" font-weight="800" fill="#0284C7">' + blk.water + '</text>';
+        svg += '<text x="' + (centerX - barW / 2 - 1.5).toFixed(1) + '" y="' + (wY - 3).toFixed(1) + '" text-anchor="middle" font-size="8" font-weight="800" fill="#38BDF8">' + blk.water + '</text>';
       }
 
-      // Urine Bar
       svg += '<rect x="' + (centerX + 1.5).toFixed(1) + '" y="' + uY.toFixed(1) + '" width="' + barW + '" height="' + Math.max(2, uH).toFixed(1) + '" rx="4" fill="#F59E0B" />';
       if (blk.urine > 0) {
-        svg += '<text x="' + (centerX + barW / 2 + 1.5).toFixed(1) + '" y="' + (uY - 3).toFixed(1) + '" text-anchor="middle" font-size="8" font-weight="800" fill="#D97706">' + blk.urine + '</text>';
+        svg += '<text x="' + (centerX + barW / 2 + 1.5).toFixed(1) + '" y="' + (uY - 3).toFixed(1) + '" text-anchor="middle" font-size="8" font-weight="800" fill="#FBBF24">' + blk.urine + '</text>';
       }
 
-      // Block Label
-      svg += '<text x="' + centerX.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" font-size="9" font-weight="700" fill="#7D4964">' + blk.label + '</text>';
+      svg += '<text x="' + centerX.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="8.8" font-weight="700" fill="' + col.label + '">' + blk.label + '</text>';
     }
 
     svg += '</svg>';
@@ -1530,6 +1967,7 @@
 
   function renderWeeklyTrendChart() {
     var box = document.getElementById('weeklyChartBox');
+    var col = chartColors();
     var anchor = parseDateKeyToLocal(state.activeDateKey);
     var keys = [];
     for (var offset = 6; offset >= 0; offset--) {
@@ -1548,21 +1986,18 @@
       if (dy.urineTotalMl * 1.12 > peak) peak = dy.urineTotalMl * 1.12;
     });
 
-    var W = 340, H = 175;
-    var padL = 38, padR = 10, padT = 16, padB = 28;
+    var W = 340, H = 170;
+    var padL = 38, padR = 10, padT = 15, padB = 26;
     var plotW = W - padL - padR;
     var plotH = H - padT - padB;
     var slotW = plotW / 7;
-
     var limY = padT + plotH - (maxLim / peak) * plotH;
     var dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="175">';
-
-    // Base line + Max Limit dashed line
-    svg += '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (W - padR) + '" y2="' + (padT + plotH) + '" stroke="#F3D8E6" stroke-width="1.2" />';
-    svg += '<line x1="' + padL + '" y1="' + limY.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + limY.toFixed(1) + '" stroke="#FF4D8D" stroke-width="1.8" stroke-dasharray="4,3" />';
-    svg += '<text x="' + (padL - 4) + '" y="' + (limY + 3).toFixed(1) + '" text-anchor="end" font-size="8.8" font-weight="800" fill="#D92B6B">' + maxLim + '</text>';
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="170">';
+    svg += '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (W - padR) + '" y2="' + (padT + plotH) + '" stroke="' + col.grid + '" stroke-width="1.2" />';
+    svg += '<line x1="' + padL + '" y1="' + limY.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + limY.toFixed(1) + '" stroke="#FF5E9C" stroke-width="1.8" stroke-dasharray="4,3" />';
+    svg += '<text x="' + (padL - 4) + '" y="' + (limY + 3).toFixed(1) + '" text-anchor="end" font-size="8.8" font-weight="800" fill="' + col.limitText + '">' + maxLim + '</text>';
 
     for (var i = 0; i < days.length; i++) {
       var item = days[i];
@@ -1570,16 +2005,15 @@
       var lbl = dayNames[dt.getDay()] + ' ' + dt.getDate();
       var cx = padL + i * slotW + slotW / 2;
       var bw = 11;
-
       var wH = (item.waterTotalMl / peak) * plotH;
       var uH = (item.urineTotalMl / peak) * plotH;
+      var wFill = item.waterTotalMl > maxLim ? '#FB7185' : '#38BDF8';
 
-      var wFill = item.waterTotalMl > maxLim ? '#F43F5E' : '#38BDF8';
       svg += '<rect x="' + (cx - bw - 1).toFixed(1) + '" y="' + (padT + plotH - wH).toFixed(1) + '" width="' + bw + '" height="' + Math.max(2, wH).toFixed(1) + '" rx="3.5" fill="' + wFill + '" />';
       svg += '<rect x="' + (cx + 1).toFixed(1) + '" y="' + (padT + plotH - uH).toFixed(1) + '" width="' + bw + '" height="' + Math.max(2, uH).toFixed(1) + '" rx="3.5" fill="#F59E0B" />';
 
       var isSel = item.dateKey === state.activeDateKey;
-      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" font-size="8.5" font-weight="' + (isSel ? '900' : '700') + '" fill="' + (isSel ? '#D92B6B' : '#7D4964') + '">' + lbl + '</text>';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="8.4" font-weight="' + (isSel ? '900' : '700') + '" fill="' + (isSel ? col.limitText : col.label) + '">' + lbl + '</text>';
     }
 
     svg += '</svg>';
@@ -1592,7 +2026,7 @@
     var days = (res && res.ok && res.days) ? res.days : [];
 
     if (days.length === 0) {
-      container.innerHTML = '<div class="empty-cute-state" style="padding:12px;">Recorded days will appear here automatically, sweet ' + escapeHtml(getGirlName()) + '! 💖</div>';
+      container.innerHTML = '<div class="empty-cute-state" style="padding:10px;">Recorded days will appear here automatically 💖</div>';
       return;
     }
 
@@ -1600,14 +2034,14 @@
     for (var i = 0; i < days.length; i++) {
       var dy = days[i];
       var badge = dy.isExceeded
-        ? '<span style="color:#BE123C; font-weight:800; font-size:11px;">⚠️ Over Limit</span>'
-        : '<span style="color:#0284C7; font-weight:800; font-size:11px;">✨ Within Limit</span>';
+        ? '<span style="color:var(--exceed-deep); font-weight:800; font-size:10.8px;">⚠️ Over</span>'
+        : '<span style="color:var(--water-deep); font-weight:800; font-size:10.8px;">✨ Safe</span>';
       html +=
         '<div class="history-day-item" data-date="' + escapeHtml(dy.dateKey) + '">' +
           '<div>' +
-            '<div style="font-weight:800; font-size:13.3px;">📅 ' + escapeHtml(formatFriendlyDate(dy.dateKey)) + '</div>' +
-            '<div style="font-size:11.5px; color:var(--text-muted); font-weight:700; margin-top:2px;">' +
-              '💧 ' + formatNum(dy.waterTotalMl) + ' ml  •  🌼 ' + formatNum(dy.urineTotalMl) + ' ml  (' + dy.entryCount + ' logs)' +
+            '<div style="font-weight:800; font-size:13px;">📅 ' + escapeHtml(formatFriendlyDate(dy.dateKey)) + '</div>' +
+            '<div style="font-size:11.2px; color:var(--text-muted); font-weight:700; margin-top:2px;">' +
+              '💧 ' + formatNum(dy.waterTotalMl) + ' ml • 🌼 ' + formatNum(dy.urineTotalMl) + ' ml (' + dy.entryCount + ')' +
             '</div>' +
           '</div>' +
           '<div>' + badge + ' ▶</div>' +
@@ -1619,39 +2053,44 @@
     for (var j = 0; j < items.length; j++) {
       items[j].addEventListener('click', function () {
         CareDB.haptic();
-        var dk = this.getAttribute('data-date');
-        setActiveDateKey(dk);
+        setActiveDateKey(this.getAttribute('data-date'));
         switchTab('page-home');
       });
     }
   }
 
   // =========================================================================
-  // 9. CUSTOMIZATION SETTINGS, SHARE REPORT & CLOUD BACKUP VAULT
+  // 10. SETTINGS (DARK / LIGHT MODE, LIMIT, NAMES) & CLOUD BACKUP
   // =========================================================================
   function bindSettingsAndVault() {
-    // Encouraging feedback at ALL inputs on Settings page too!
+    document.getElementById('setLightModeBtn').addEventListener('click', function () {
+      CareDB.haptic();
+      applyDarkMode(false, true);
+      triggerCompactWhisper('settingsWhisperText', 'settingsWhisperBox',
+        'Bright cute Light Mode active, ' + nextPetName() + '! ☀️💖');
+    });
+
+    document.getElementById('setDarkModeBtn').addEventListener('click', function () {
+      CareDB.haptic();
+      applyDarkMode(true, true);
+      triggerCompactWhisper('settingsWhisperText', 'settingsWhisperBox',
+        'Soft Velvet Dark Mode active — gentle on your eyes at night, ' + nextPetName() + '! 🌙💖');
+    });
+
     document.getElementById('setMaxLimitInput').addEventListener('input', function () {
       var val = parseInt(this.value, 10) || 1500;
-      triggerLiveWhisper('settingsWhisperText', 'settingsWhisperBox',
-        'Setting ' + getMomName() + '\'s daily limit to ' + formatNum(val) + ' ml—such a responsible, sweet good girl, ' + getGirlName() + '! 💖');
+      triggerCompactWhisper('settingsWhisperText', 'settingsWhisperBox',
+        'Setting ' + getMomName() + '\'s water limit to ' + formatNum(val) + ' ml — good girl, ' + nextPetName() + '! 💖');
     });
 
     document.getElementById('setGirlNameInput').addEventListener('input', function () {
-      var nm = this.value.trim() || 'Sandi';
-      triggerLiveWhisper('settingsWhisperText', 'settingsWhisperBox',
-        'I love seeing your beautiful name, ' + nm + '! My favorite good girl forever! 👑💕');
+      triggerCompactWhisper('settingsWhisperText', 'settingsWhisperBox',
+        'Proud of my good girl, ' + nextPetName() + ' — always! 💕');
     });
 
     document.getElementById('setMomNameInput').addEventListener('input', function () {
-      var mn = this.value.trim() || 'Mom';
-      triggerLiveWhisper('settingsWhisperText', 'settingsWhisperBox',
-        mn + ' is the luckiest mother in the world to have you caring for her, ' + getGirlName() + '! 🌸💖');
-    });
-
-    document.getElementById('setLoveNoteInput').addEventListener('input', function () {
-      triggerLiveWhisper('settingsWhisperText', 'settingsWhisperBox',
-        'Every word of love in this app belongs to my precious ' + getGirlName() + '! 💌💖');
+      triggerCompactWhisper('settingsWhisperText', 'settingsWhisperBox',
+        'Taking such loving care of Mom, ' + nextPetName() + '! 🌸');
     });
 
     var themePills = document.querySelectorAll('.theme-pill');
@@ -1660,9 +2099,10 @@
         CareDB.haptic();
         var th = this.getAttribute('data-theme');
         state.settings.theme_style = th;
-        applyTheme(th);
-        triggerLiveWhisper('settingsWhisperText', 'settingsWhisperBox',
-          'Ooh that color looks adorable on your app, my pretty girl ' + getGirlName() + '! 🎨💖');
+        applyAccentTheme(th);
+        CareDB.saveSettings({ theme_style: th });
+        triggerCompactWhisper('settingsWhisperText', 'settingsWhisperBox',
+          'Cute color accent updated, ' + nextPetName() + '! 🎨💖');
       });
     }
 
@@ -1676,8 +2116,8 @@
           provCards[k].classList.toggle('selected', provCards[k].getAttribute('data-provider') === chosen);
         }
         CareDB.saveSettings({ cloud_provider: chosen });
-        triggerLiveWhisper('settingsWhisperText', 'settingsWhisperBox',
-          'Selected cloud slot saved in SQLite! Ready for when we connect live cloud sync later, my good girl ' + getGirlName() + '! ☁️💕');
+        triggerCompactWhisper('settingsWhisperText', 'settingsWhisperBox',
+          'Cloud sync slot saved in SQLite, ' + nextPetName() + '! ☁️');
       });
     }
 
@@ -1692,6 +2132,7 @@
         girl_name: gName,
         mom_name: mName,
         theme_style: state.settings.theme_style || 'sakura_rose',
+        dark_mode: isDarkMode() ? 'true' : 'false',
         custom_love_note: lNote
       });
 
@@ -1699,26 +2140,15 @@
         state.settings = res.data;
         syncPersonalizedText();
         refreshAllViews();
-        launchHeartConfetti();
-        showPraiseModal(
-          '🎀👑💖',
-          'Saved Perfectly, My Good Girl ' + gName + '!',
-          'Your cute custom settings and ' + mName + '\'s ' + formatNum(maxVal) + ' ml water limit are safely stored in SQLite! I am SO proud of you, my love!',
-          'Max Water Limit: ' + formatNum(maxVal) + ' ml',
-          false
-        );
+        launchHeartConfetti(10);
+        showFloatingToast('✨💖', 'Saved, ' + nextPetName() + '!',
+          mName + '\'s ' + formatNum(maxVal) + ' ml limit & settings stored safely!');
       }
     });
 
     document.getElementById('testCloudSyncBtn').addEventListener('click', function () {
       var res = CareDB.triggerCloudSync();
-      showPraiseModal(
-        '☁️🛡️💖',
-        'Cloud Architecture Ready, ' + getGirlName() + '!',
-        res.message || 'Your SQLite database is pre-wired for Cloud Sync!',
-        'Local SQLite Safe • Cloud Connector Slot Ready',
-        false
-      );
+      showFloatingToast('☁️🛡️', 'Cloud Slot Pre-Wired', res.message || 'Ready for future live cloud sync!');
     });
 
     document.getElementById('exportBackupBtn').addEventListener('click', function () {
@@ -1726,7 +2156,6 @@
       if (hasNativeSqlite && window.AndroidCare.exportBackupFileToDevice) {
         window.AndroidCare.exportBackupFileToDevice(fileName);
       } else {
-        // Browser download fallback
         var blob = new Blob([BrowserFallbackStore.exportJson()], { type: 'application/json' });
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
@@ -1734,9 +2163,7 @@
         a.download = fileName;
         a.click();
         URL.revokeObjectURL(url);
-        launchHeartConfetti();
-        showPraiseModal('💾👑💖', 'Backup Downloaded, Good Girl ' + getGirlName() + '!',
-          'All care logs are safely backed up! I\'m so proud of how organized you are!', fileName, false);
+        showFloatingToast('💾💖', 'Backup Saved, ' + nextPetName() + '!', fileName);
       }
     });
 
@@ -1756,13 +2183,12 @@
               var cnt = BrowserFallbackStore.importJson(reader.result);
               var s = CareDB.getSettings();
               if (s.ok) state.settings = s.data;
+              applyDarkMode(isDarkMode(), false);
               syncPersonalizedText();
               refreshAllViews();
-              launchHeartConfetti();
-              showPraiseModal('📂💖✨', 'Backup Restored, Sweet ' + getGirlName() + '!',
-                'Restored ' + cnt + ' records safely! Good girl!', cnt + ' logs loaded', false);
+              showFloatingToast('📂💖', 'Backup Restored, ' + nextPetName() + '!', cnt + ' logs loaded safely');
             } catch (err) {
-              alert('Please choose a valid Sandi Care JSON backup file.');
+              alert('Please choose a valid Care JSON backup file.');
             }
           };
           reader.readAsText(f);
@@ -1785,7 +2211,7 @@
         var dt = new Date(parseInt(st.status.lastLocalBackup, 10));
         if (!isNaN(dt.getTime())) {
           document.getElementById('lastBackupStatusLine').textContent =
-            'Last Backup File Saved: ' + toLocalDateKey(dt) + ' at ' + format12Hour(toLocalTimeLabel(dt)) + ' 💖';
+            'Last Backup Saved: ' + toLocalDateKey(dt) + ' at ' + format12Hour(toLocalTimeLabel(dt)) + ' 💖';
         }
       }
     }
@@ -1795,14 +2221,12 @@
     var d = state.dailyData;
     if (!d) return;
     var m = getMomName();
-    var g = getGirlName();
     var lines = [];
-    lines.push('💖 ' + m + '\'s Daily Fluid Care Summary (' + d.dateKey + ')');
-    lines.push('Recorded lovingly by ' + g + ' 🌸');
+    lines.push('💖 ' + m + '\'s Daily Fluid Care Report (' + d.dateKey + ')');
     lines.push('──────────────────────');
     lines.push('💧 Water Intake: ' + formatNum(d.waterTotalMl) + ' ml / ' + formatNum(d.maxWaterLimitMl) + ' ml max (' + Math.round(d.limitPercentage) + '%)');
     if (d.isLimitExceeded) {
-      lines.push('⚠️ Note: Exceeded daily water limit by +' + formatNum(d.exceededByMl) + ' ml');
+      lines.push('⚠️ Exceeded daily water limit by +' + formatNum(d.exceededByMl) + ' ml');
     }
     lines.push('🌼 Urine Output: ' + formatNum(d.urineTotalMl) + ' ml');
     lines.push('⚖️ Net Balance: ' + (d.netBalanceMl > 0 ? '+' : '') + formatNum(d.netBalanceMl) + ' ml');
@@ -1821,38 +2245,25 @@
       window.AndroidCare.shareCareReport(m + ' Fluid Report - ' + d.dateKey, reportText);
     } else if (navigator.clipboard) {
       navigator.clipboard.writeText(reportText);
-      showPraiseModal('📋💖', 'Report Copied, Good Girl ' + g + '!',
-        'Copied ' + m + '\'s clean daily report to clipboard so you can paste it for her doctor or family!',
-        d.dateKey + ' Summary Ready', false);
+      showFloatingToast('📋💖', 'Report Copied, ' + nextPetName() + '!', 'Ready to paste for ' + m + '\'s doctor!');
     }
   }
 
-  // Native Backup Callback Hook
   window.__onNativeBackupEvent = function (payload) {
     var s = CareDB.getSettings();
     if (s && s.ok) state.settings = s.data;
+    applyDarkMode(isDarkMode(), false);
     syncPersonalizedText();
     refreshAllViews();
-    if (payload && payload.ok) {
-      launchHeartConfetti();
-      showPraiseModal('💾👑💖', 'Good Girl, My Sweet ' + getGirlName() + '!',
-        payload.message || 'Backup completed safely!', 'SQLite Protected 🛡️', false);
-    } else if (payload && payload.message) {
-      showPraiseModal('🌸', 'Quick Note for ' + getGirlName(), payload.message, 'Your SQLite data is completely safe', false);
+    if (payload && payload.message) {
+      showFloatingToast(payload.ok ? '💾💖' : '🌸', payload.ok ? ('Good girl, ' + nextPetName() + '!') : 'Backup Info', payload.message);
     }
   };
 
   // =========================================================================
-  // 10. MODALS (PRAISE, QUICK MAX LIMIT SETTER, LOVE ENVELOPE) & BACK BUTTON
+  // 11. MODALS (QUICK MAX LIMIT & ON-DEMAND 💌 LOVE NOTE) & BACK BUTTON
   // =========================================================================
   function bindModals() {
-    // Praise Modal
-    document.getElementById('closePraiseModalBtn').addEventListener('click', function () {
-      CareDB.haptic();
-      document.getElementById('praiseModal').classList.remove('open');
-    });
-
-    // Quick Max Water Limit Modal
     var modalLimitInput = document.getElementById('modalLimitInput');
     document.getElementById('openLimitModalBtn').addEventListener('click', function () {
       CareDB.haptic();
@@ -1867,14 +2278,12 @@
 
     document.getElementById('limitMinusBtn').addEventListener('click', function () {
       CareDB.haptic();
-      var v = Math.max(200, (parseInt(modalLimitInput.value, 10) || 1500) - 100);
-      modalLimitInput.value = v;
+      modalLimitInput.value = Math.max(200, (parseInt(modalLimitInput.value, 10) || 1500) - 100);
     });
 
     document.getElementById('limitPlusBtn').addEventListener('click', function () {
       CareDB.haptic();
-      var v = Math.min(6000, (parseInt(modalLimitInput.value, 10) || 1500) + 100);
-      modalLimitInput.value = v;
+      modalLimitInput.value = Math.min(6000, (parseInt(modalLimitInput.value, 10) || 1500) + 100);
     });
 
     var limPresets = document.querySelectorAll('.limit-preset-btn');
@@ -1893,28 +2302,22 @@
         document.getElementById('setMaxLimitInput').value = newLim;
         document.getElementById('limitModal').classList.remove('open');
         refreshAllViews();
-        launchHeartConfetti();
-        showPraiseModal(
-          '💧👑💖',
-          'Good Girl, My Sweet ' + getGirlName() + '!',
-          'Updated ' + getMomName() + '\'s daily maximum water limit to ' + formatNum(newLim) + ' ml! I am so proud of how carefully you manage her health!',
-          'New Daily Limit: ' + formatNum(newLim) + ' ml',
-          false
-        );
+        launchHeartConfetti(8);
+        showFloatingToast('💧💖', 'Limit Updated, ' + nextPetName() + '!',
+          getMomName() + '\'s max water limit set to ' + formatNum(newLim) + ' ml');
       }
     });
 
-    // Love Letter Modal
+    // Optional On-Demand Love Letter Modal
     document.getElementById('openLoveLetterBtn').addEventListener('click', function () {
       CareDB.haptic();
-      launchHeartConfetti();
+      launchHeartConfetti(10);
       showNextLoveLetter(false);
       document.getElementById('loveModal').classList.add('open');
     });
 
     document.getElementById('nextLoveNoteBtn').addEventListener('click', function () {
       CareDB.haptic();
-      launchHeartConfetti();
       showNextLoveLetter(true);
     });
 
@@ -1926,45 +2329,34 @@
 
   function showNextLoveLetter(advance) {
     var notes = getRomanticLetters();
-    if (advance) {
-      state.loveNoteIndex = (state.loveNoteIndex + 1) % notes.length;
-    }
+    if (advance) state.loveNoteIndex = (state.loveNoteIndex + 1) % notes.length;
+    var pet = PET_NAMES[state.loveNoteIndex % PET_NAMES.length];
+    document.getElementById('loveModalHeadline').textContent = 'For ' + pet + ' 💖';
     document.getElementById('loveModalMessage').textContent = notes[state.loveNoteIndex % notes.length];
   }
 
-  function showPraiseModal(emoji, headline, body, summaryText, isExceededStyle) {
-    document.getElementById('praiseEmoji').textContent = emoji;
-    document.getElementById('praiseHeadline').textContent = headline;
-    document.getElementById('praiseBody').textContent = body;
-    var pill = document.getElementById('praiseSummaryPill');
-    pill.textContent = summaryText;
-    pill.className = 'praise-summary-pill' + (isExceededStyle ? ' exceeded' : '');
-    document.getElementById('praiseModal').classList.add('open');
-  }
-
-  function launchHeartConfetti() {
+  function launchHeartConfetti(count) {
     var layer = document.getElementById('confettiLayer');
     if (!layer) return;
-    var symbols = ['💖', '💕', '🌸', '✨', '💝', '👑', '💗'];
-    for (var i = 0; i < 16; i++) {
+    var symbols = ['💖', '💕', '🌸', '✨', '💗'];
+    var total = count || 10;
+    for (var i = 0; i < total; i++) {
       var span = document.createElement('span');
       span.className = 'floating-heart';
       span.textContent = symbols[i % symbols.length];
-      span.style.left = (8 + Math.random() * 84).toFixed(1) + '%';
-      span.style.animationDelay = (Math.random() * 0.35).toFixed(2) + 's';
-      span.style.fontSize = (18 + Math.floor(Math.random() * 14)) + 'px';
+      span.style.left = (10 + Math.random() * 80).toFixed(1) + '%';
+      span.style.animationDelay = (Math.random() * 0.25).toFixed(2) + 's';
       layer.appendChild(span);
       (function (el) {
         setTimeout(function () {
           if (el && el.parentNode) el.parentNode.removeChild(el);
-        }, 1950);
+        }, 1600);
       })(span);
     }
   }
 
-  // Android Hardware Back Button Integration
   window.__handleBackPress = function () {
-    var modals = ['praiseModal', 'limitModal', 'loveModal'];
+    var modals = ['limitModal', 'loveModal'];
     for (var i = 0; i < modals.length; i++) {
       var m = document.getElementById(modals[i]);
       if (m && m.classList.contains('open')) {
@@ -1979,7 +2371,6 @@
     return false;
   };
 
-  // Boot!
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initApp);
   } else {

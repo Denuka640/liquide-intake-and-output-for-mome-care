@@ -10,14 +10,18 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.Calendar;
+
 public class CareDatabaseHelper extends SQLiteOpenHelper {
 
     public static final String DATABASE_NAME = "sandi_mom_care.db";
-    public static final int DATABASE_VERSION = 1;
+    public static final int DATABASE_VERSION = 2;
 
     public static final String TABLE_LOGS = "fluid_logs";
     public static final String TABLE_SETTINGS = "app_settings";
     public static final String TABLE_BACKUPS = "backup_history";
+    public static final String TABLE_REMINDERS = "care_reminders";
+    public static final String TABLE_TIMERS = "care_timers";
 
     public CareDatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -26,7 +30,7 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL(
-            "CREATE TABLE " + TABLE_LOGS + " (" +
+            "CREATE TABLE IF NOT EXISTS " + TABLE_LOGS + " (" +
             "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "log_type TEXT NOT NULL, " +
             "amount_ml INTEGER NOT NULL, " +
@@ -40,18 +44,18 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
             ")"
         );
 
-        db.execSQL("CREATE INDEX idx_logs_date_key ON " + TABLE_LOGS + "(date_key)");
-        db.execSQL("CREATE INDEX idx_logs_logged_at ON " + TABLE_LOGS + "(logged_at)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_logs_date_key ON " + TABLE_LOGS + "(date_key)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_logs_logged_at ON " + TABLE_LOGS + "(logged_at)");
 
         db.execSQL(
-            "CREATE TABLE " + TABLE_SETTINGS + " (" +
+            "CREATE TABLE IF NOT EXISTS " + TABLE_SETTINGS + " (" +
             "setting_key TEXT PRIMARY KEY, " +
             "setting_value TEXT NOT NULL" +
             ")"
         );
 
         db.execSQL(
-            "CREATE TABLE " + TABLE_BACKUPS + " (" +
+            "CREATE TABLE IF NOT EXISTS " + TABLE_BACKUPS + " (" +
             "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
             "backup_type TEXT NOT NULL, " +
             "provider TEXT NOT NULL, " +
@@ -61,7 +65,36 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
             ")"
         );
 
+        createReminderAndTimerTables(db);
         seedDefaultSettings(db);
+    }
+
+    private void createReminderAndTimerTables(SQLiteDatabase db) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS " + TABLE_REMINDERS + " (" +
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "title TEXT NOT NULL, " +
+            "category TEXT NOT NULL DEFAULT 'WATER', " +
+            "schedule_type TEXT NOT NULL DEFAULT 'DAILY', " +
+            "hour_of_day INTEGER NOT NULL DEFAULT 8, " +
+            "minute_of_hour INTEGER NOT NULL DEFAULT 0, " +
+            "interval_minutes INTEGER NOT NULL DEFAULT 120, " +
+            "enabled INTEGER NOT NULL DEFAULT 1, " +
+            "next_trigger_at INTEGER NOT NULL DEFAULT 0, " +
+            "created_at INTEGER NOT NULL" +
+            ")"
+        );
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS " + TABLE_TIMERS + " (" +
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "label TEXT NOT NULL, " +
+            "duration_seconds INTEGER NOT NULL, " +
+            "target_at INTEGER NOT NULL, " +
+            "status TEXT NOT NULL DEFAULT 'RUNNING', " +
+            "created_at INTEGER NOT NULL" +
+            ")"
+        );
     }
 
     private void seedDefaultSettings(SQLiteDatabase db) {
@@ -70,8 +103,9 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
         insertDefaultSetting(db, "partner_signature", "Forever Yours 💖");
         insertDefaultSetting(db, "max_water_limit_ml", "1500");
         insertDefaultSetting(db, "theme_style", "sakura_rose");
+        insertDefaultSetting(db, "dark_mode", "false");
         insertDefaultSetting(db, "custom_love_note",
-            "My sweet Sandi, watching how tenderly and patiently you take care of Mom fills my heart with so much pride. Even on tiring days, remember you are my strongest, sweetest good girl—and I love you more than words can ever say! 💖");
+            "Chooty Manika, watching how gently and patiently you care for Mom fills my heart with pride. Even on tiring days, remember you are my strongest good girl, my baby, my some, my cute bunny—and I love you endlessly! 💖");
         insertDefaultSetting(db, "cloud_provider", "google_drive_pending");
         insertDefaultSetting(db, "cloud_auto_sync", "false");
         insertDefaultSetting(db, "last_local_backup", "");
@@ -87,9 +121,15 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // Future schema migrations preserve all user care logs safely
+        if (oldVersion < 2) {
+            createReminderAndTimerTables(db);
+            insertDefaultSetting(db, "dark_mode", "false");
+        }
     }
 
+    // =========================================================================
+    // FLUID LOGS CRUD
+    // =========================================================================
     public synchronized long addLog(
             String logType,
             int amountMl,
@@ -151,6 +191,230 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
         return "WATER";
     }
 
+    // =========================================================================
+    // REMINDERS & TIMERS CRUD
+    // =========================================================================
+    public static long computeNextReminderTrigger(String scheduleType, int hourOfDay, int minuteOfHour, int intervalMinutes) {
+        long now = System.currentTimeMillis();
+        if ("INTERVAL".equalsIgnoreCase(scheduleType)) {
+            int mins = Math.max(5, intervalMinutes);
+            return now + (mins * 60L * 1000L);
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(now);
+        cal.set(Calendar.HOUR_OF_DAY, Math.max(0, Math.min(23, hourOfDay)));
+        cal.set(Calendar.MINUTE, Math.max(0, Math.min(59, minuteOfHour)));
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        if (cal.getTimeInMillis() <= now + 2000L) {
+            cal.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        return cal.getTimeInMillis();
+    }
+
+    public synchronized long addReminder(
+            String title,
+            String category,
+            String scheduleType,
+            int hourOfDay,
+            int minuteOfHour,
+            int intervalMinutes
+    ) {
+        SQLiteDatabase db = getWritableDatabase();
+        String safeType = "INTERVAL".equalsIgnoreCase(scheduleType) ? "INTERVAL" : "DAILY";
+        int safeHour = Math.max(0, Math.min(23, hourOfDay));
+        int safeMin = Math.max(0, Math.min(59, minuteOfHour));
+        int safeInterval = Math.max(5, intervalMinutes);
+        long nextTrigger = computeNextReminderTrigger(safeType, safeHour, safeMin, safeInterval);
+
+        ContentValues cv = new ContentValues();
+        cv.put("title", (title != null && !title.trim().isEmpty()) ? title.trim() : "Check Mom's Care");
+        cv.put("category", category != null ? category.trim().toUpperCase() : "WATER");
+        cv.put("schedule_type", safeType);
+        cv.put("hour_of_day", safeHour);
+        cv.put("minute_of_hour", safeMin);
+        cv.put("interval_minutes", safeInterval);
+        cv.put("enabled", 1);
+        cv.put("next_trigger_at", nextTrigger);
+        cv.put("created_at", System.currentTimeMillis());
+        return db.insert(TABLE_REMINDERS, null, cv);
+    }
+
+    public synchronized long toggleReminder(long id, boolean enabled) {
+        SQLiteDatabase db = getWritableDatabase();
+        JSONObject existing = getReminderByIdJson(id);
+        if (existing == null) return 0;
+
+        long nextTrigger = 0;
+        if (enabled) {
+            nextTrigger = computeNextReminderTrigger(
+                existing.optString("scheduleType", "DAILY"),
+                existing.optInt("hourOfDay", 8),
+                existing.optInt("minuteOfHour", 0),
+                existing.optInt("intervalMinutes", 120)
+            );
+        }
+        ContentValues cv = new ContentValues();
+        cv.put("enabled", enabled ? 1 : 0);
+        cv.put("next_trigger_at", nextTrigger);
+        db.update(TABLE_REMINDERS, cv, "id = ?", new String[]{String.valueOf(id)});
+        return nextTrigger;
+    }
+
+    public synchronized void updateReminderNextTrigger(long id, long nextTriggerAt) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("next_trigger_at", nextTriggerAt);
+        db.update(TABLE_REMINDERS, cv, "id = ?", new String[]{String.valueOf(id)});
+    }
+
+    public synchronized boolean deleteReminder(long id) {
+        SQLiteDatabase db = getWritableDatabase();
+        return db.delete(TABLE_REMINDERS, "id = ?", new String[]{String.valueOf(id)}) > 0;
+    }
+
+    public synchronized JSONObject getReminderByIdJson(long id) {
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor c = db.query(
+            TABLE_REMINDERS,
+            new String[]{"id", "title", "category", "schedule_type", "hour_of_day", "minute_of_hour", "interval_minutes", "enabled", "next_trigger_at"},
+            "id = ?",
+            new String[]{String.valueOf(id)},
+            null, null, null
+        );
+        try {
+            if (c.moveToFirst()) {
+                return cursorToReminderJson(c);
+            }
+        } catch (JSONException ignored) {
+        } finally {
+            c.close();
+        }
+        return null;
+    }
+
+    public synchronized JSONArray getAllRemindersJson() throws JSONException {
+        SQLiteDatabase db = getReadableDatabase();
+        JSONArray arr = new JSONArray();
+        Cursor c = db.query(
+            TABLE_REMINDERS,
+            new String[]{"id", "title", "category", "schedule_type", "hour_of_day", "minute_of_hour", "interval_minutes", "enabled", "next_trigger_at"},
+            null, null, null, null,
+            "enabled DESC, hour_of_day ASC, minute_of_hour ASC, id DESC"
+        );
+        try {
+            while (c.moveToNext()) {
+                arr.put(cursorToReminderJson(c));
+            }
+        } finally {
+            c.close();
+        }
+        return arr;
+    }
+
+    private JSONObject cursorToReminderJson(Cursor c) throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("id", c.getLong(0));
+        o.put("title", c.getString(1));
+        o.put("category", c.getString(2));
+        o.put("scheduleType", c.getString(3));
+        o.put("hourOfDay", c.getInt(4));
+        o.put("minuteOfHour", c.getInt(5));
+        o.put("intervalMinutes", c.getInt(6));
+        o.put("enabled", c.getInt(7) == 1);
+        o.put("nextTriggerAt", c.getLong(8));
+        return o;
+    }
+
+    public synchronized long startCountdownTimer(String label, int durationSeconds) {
+        SQLiteDatabase db = getWritableDatabase();
+        int safeSecs = Math.max(10, durationSeconds);
+        long now = System.currentTimeMillis();
+        long targetAt = now + (safeSecs * 1000L);
+
+        ContentValues cv = new ContentValues();
+        cv.put("label", (label != null && !label.trim().isEmpty()) ? label.trim() : "Mom Care Timer");
+        cv.put("duration_seconds", safeSecs);
+        cv.put("target_at", targetAt);
+        cv.put("status", "RUNNING");
+        cv.put("created_at", now);
+        return db.insert(TABLE_TIMERS, null, cv);
+    }
+
+    public synchronized JSONObject getTimerByIdJson(long id) {
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor c = db.query(
+            TABLE_TIMERS,
+            new String[]{"id", "label", "duration_seconds", "target_at", "status"},
+            "id = ?",
+            new String[]{String.valueOf(id)},
+            null, null, null
+        );
+        try {
+            if (c.moveToFirst()) {
+                JSONObject o = new JSONObject();
+                o.put("id", c.getLong(0));
+                o.put("label", c.getString(1));
+                o.put("durationSeconds", c.getInt(2));
+                o.put("targetAt", c.getLong(3));
+                o.put("status", c.getString(4));
+                return o;
+            }
+        } catch (JSONException ignored) {
+        } finally {
+            c.close();
+        }
+        return null;
+    }
+
+    public synchronized void updateTimerStatus(long id, String status) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("status", status);
+        db.update(TABLE_TIMERS, cv, "id = ?", new String[]{String.valueOf(id)});
+    }
+
+    public synchronized boolean deleteTimer(long id) {
+        SQLiteDatabase db = getWritableDatabase();
+        return db.delete(TABLE_TIMERS, "id = ?", new String[]{String.valueOf(id)}) > 0;
+    }
+
+    public synchronized JSONArray getActiveAndRecentTimersJson() throws JSONException {
+        SQLiteDatabase db = getWritableDatabase();
+        long now = System.currentTimeMillis();
+
+        // Auto-mark expired RUNNING timers as COMPLETED in DB
+        ContentValues expiredCv = new ContentValues();
+        expiredCv.put("status", "COMPLETED");
+        db.update(TABLE_TIMERS, expiredCv, "status = 'RUNNING' AND target_at <= ?", new String[]{String.valueOf(now)});
+
+        JSONArray arr = new JSONArray();
+        Cursor c = db.query(
+            TABLE_TIMERS,
+            new String[]{"id", "label", "duration_seconds", "target_at", "status"},
+            "status = 'RUNNING'",
+            null, null, null,
+            "target_at ASC"
+        );
+        try {
+            while (c.moveToNext()) {
+                JSONObject o = new JSONObject();
+                o.put("id", c.getLong(0));
+                o.put("label", c.getString(1));
+                o.put("durationSeconds", c.getInt(2));
+                o.put("targetAt", c.getLong(3));
+                o.put("status", c.getString(4));
+                arr.put(o);
+            }
+        } finally {
+            c.close();
+        }
+        return arr;
+    }
+
+    // =========================================================================
+    // SETTINGS & DASHBOARD SUMMARIES
+    // =========================================================================
     public synchronized String getSetting(String key, String fallback) {
         SQLiteDatabase db = getReadableDatabase();
         Cursor c = db.query(
@@ -480,6 +744,7 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
         root.put("schemaVersion", DATABASE_VERSION);
         root.put("exportedAt", System.currentTimeMillis());
         root.put("settings", getAllSettingsJson());
+        root.put("reminders", getAllRemindersJson());
 
         JSONArray logs = new JSONArray();
         Cursor c = db.query(

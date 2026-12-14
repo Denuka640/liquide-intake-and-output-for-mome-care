@@ -23,6 +23,7 @@ public class CareJsBridge {
             JSONObject res = new JSONObject();
             res.put("ok", true);
             res.put("data", dbHelper.getAllSettingsJson());
+            res.put("notifGranted", activity.isNotificationPermissionGranted());
             return res.toString();
         } catch (Exception e) {
             return errorJson(e.getMessage());
@@ -34,6 +35,10 @@ public class CareJsBridge {
         try {
             JSONObject incoming = new JSONObject(settingsJson);
             dbHelper.saveSettingsFromJson(incoming);
+            if (incoming.has("dark_mode")) {
+                boolean isDark = "true".equalsIgnoreCase(incoming.optString("dark_mode", "false"));
+                activity.applySystemBarTheme(isDark);
+            }
             activity.vibrateGentle();
             JSONObject res = new JSONObject();
             res.put("ok", true);
@@ -44,6 +49,15 @@ public class CareJsBridge {
         }
     }
 
+    @JavascriptInterface
+    public void setDarkModeNative(boolean isDark) {
+        dbHelper.setSetting("dark_mode", isDark ? "true" : "false");
+        activity.applySystemBarTheme(isDark);
+    }
+
+    // =========================================================================
+    // FLUID LOGS
+    // =========================================================================
     @JavascriptInterface
     public String addFluidLog(
             String logType,
@@ -141,6 +155,163 @@ public class CareJsBridge {
         }
     }
 
+    // =========================================================================
+    // REMINDERS & TIMERS + REAL ANDROID PUSH NOTIFICATIONS
+    // =========================================================================
+    @JavascriptInterface
+    public boolean hasNotificationPermission() {
+        return activity.isNotificationPermissionGranted();
+    }
+
+    @JavascriptInterface
+    public void requestNotificationPermission() {
+        activity.vibrateGentle();
+        activity.requestNotificationPermissionIfNeeded(true);
+    }
+
+    @JavascriptInterface
+    public String sendTestPushNotification() {
+        try {
+            activity.vibrateCelebration();
+            if (!activity.isNotificationPermissionGranted()) {
+                activity.requestNotificationPermissionIfNeeded(true);
+                JSONObject res = new JSONObject();
+                res.put("ok", false);
+                res.put("needsPermission", true);
+                res.put("message", "Please tap Allow on Android's notification prompt so push alerts can pop up!");
+                return res.toString();
+            }
+            String pet = CareNotificationScheduler.pickSweetNickname();
+            String mom = dbHelper.getSetting("mom_name", "Mom");
+            CareNotificationScheduler.showPushNotification(
+                    activity,
+                    false,
+                    77777,
+                    "💖 Push Alerts Active, " + pet + "!",
+                    "Reminders & timers are working! You're taking wonderful care of " + mom + "!"
+            );
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String getRemindersAndTimers() {
+        try {
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            res.put("notifGranted", activity.isNotificationPermissionGranted());
+            res.put("reminders", dbHelper.getAllRemindersJson());
+            res.put("timers", dbHelper.getActiveAndRecentTimersJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String addCareReminder(
+            String title,
+            String category,
+            String scheduleType,
+            int hourOfDay,
+            int minuteOfHour,
+            int intervalMinutes
+    ) {
+        try {
+            activity.requestNotificationPermissionIfNeeded(false);
+            long id = dbHelper.addReminder(title, category, scheduleType, hourOfDay, minuteOfHour, intervalMinutes);
+            JSONObject rem = dbHelper.getReminderByIdJson(id);
+            if (rem != null) {
+                CareNotificationScheduler.scheduleReminderAlarm(activity, id, rem.optLong("nextTriggerAt", 0));
+            }
+            activity.vibrateCelebration();
+            JSONObject res = new JSONObject();
+            res.put("ok", id > 0);
+            res.put("reminders", dbHelper.getAllRemindersJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String toggleCareReminder(long id, boolean enabled) {
+        try {
+            activity.vibrateGentle();
+            if (enabled) {
+                activity.requestNotificationPermissionIfNeeded(false);
+                long nextAt = dbHelper.toggleReminder(id, true);
+                CareNotificationScheduler.scheduleReminderAlarm(activity, id, nextAt);
+            } else {
+                dbHelper.toggleReminder(id, false);
+                CareNotificationScheduler.cancelReminderAlarm(activity, id);
+            }
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            res.put("reminders", dbHelper.getAllRemindersJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String deleteCareReminder(long id) {
+        try {
+            activity.vibrateGentle();
+            CareNotificationScheduler.cancelReminderAlarm(activity, id);
+            dbHelper.deleteReminder(id);
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            res.put("reminders", dbHelper.getAllRemindersJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String startCareTimer(String label, int durationSeconds) {
+        try {
+            activity.requestNotificationPermissionIfNeeded(false);
+            long tid = dbHelper.startCountdownTimer(label, durationSeconds);
+            JSONObject timer = dbHelper.getTimerByIdJson(tid);
+            if (timer != null) {
+                CareNotificationScheduler.scheduleTimerAlarm(activity, tid, timer.optLong("targetAt", 0));
+            }
+            activity.vibrateCelebration();
+            JSONObject res = new JSONObject();
+            res.put("ok", tid > 0);
+            res.put("timers", dbHelper.getActiveAndRecentTimersJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String cancelCareTimer(long id) {
+        try {
+            activity.vibrateGentle();
+            CareNotificationScheduler.cancelTimerAlarm(activity, id);
+            dbHelper.updateTimerStatus(id, "CANCELLED");
+            dbHelper.deleteTimer(id);
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            res.put("timers", dbHelper.getActiveAndRecentTimersJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    // =========================================================================
+    // CLOUD & LOCAL BACKUP
+    // =========================================================================
     @JavascriptInterface
     public String getCloudBackupStatus() {
         try {

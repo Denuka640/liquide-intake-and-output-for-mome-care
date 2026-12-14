@@ -3,35 +3,41 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Sandi's Care Diary 💖</title>
+  <title>Sandi's Care 💖</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Soft Girly Ambient Glow -->
   <div class="ambient-bg">
     <div class="ambient-blob b1"></div>
     <div class="ambient-blob b2"></div>
     <div class="ambient-blob b3"></div>
   </div>
 
-  <!-- Heart Confetti Layer -->
   <div id="confettiLayer" class="confetti-layer"></div>
 
+  <!-- Fast, Non-Blocking Encouraging Toast Banner -->
+  <div id="floatingToast" class="floating-toast">
+    <div class="toast-emoji" id="toastEmoji">💖</div>
+    <div class="toast-content">
+      <div class="toast-title" id="toastTitle">Good girl, Chooty Manika!</div>
+      <div class="toast-sub" id="toastSub">Saved cleanly — so proud of you!</div>
+    </div>
+  </div>
+
   <div class="app-shell">
-    <!-- Persistent Romantic Header -->
+    <!-- Clean, Uncluttered Top Header with Instant Dark/Light Toggle & Optional Love Envelope -->
     <header class="top-header">
       <div class="greeting-wrap">
-        <div class="proud-pill">👑 So Proud of My Good Girl <span id="headerGirlBadge">Sandi</span></div>
-        <h1 class="greeting-title" id="greetingTitle">Hi My Sweet Sandi 💖</h1>
-        <p class="greeting-sub" id="greetingSub">Caring for <span class="mom-name-span">Mom</span> with all your gentle heart 🌸</p>
+        <h1 class="greeting-title" id="greetingTitle">Hi Chooty Manika 💖</h1>
+        <p class="greeting-sub" id="greetingSub">Proud of how well you care for <span class="mom-name-span">Mom</span> 🌸</p>
       </div>
-      <button class="love-envelope-btn" id="openLoveLetterBtn" title="Open a Love Note">
-        💌
-        <span class="envelope-dot">LOVE</span>
-      </button>
+      <div class="header-actions">
+        <button class="hdr-icon-btn" id="quickThemeToggleBtn" title="Toggle Dark / Light Mode">🌙</button>
+        <button class="hdr-icon-btn" id="openLoveLetterBtn" title="Open a Love Note">💌</button>
+      </div>
     </header>
 
-    <!-- Shared Date Navigator (View or Log for Today or Any Past Day) -->
+    <!-- Shared Date Navigator (Today / Past Days) -->
     <div class="date-nav-bar" id="sharedDateNav">
       <button class="date-step-btn" id="prevDayBtn" aria-label="Previous Day">◀</button>
       <div class="date-center-btn">
@@ -39,7 +45,7 @@
           <span>📅</span>
           <span id="activeDateDisplay">Today</span>
         </div>
-        <div class="date-center-sub" id="activeDateSub">Tap to pick any date</div>
+        <div class="date-center-sub" id="activeDateSub">Tap to change date</div>
         <input type="date" id="activeDatePicker" class="hidden-date-input" />
       </div>
       <button class="date-step-btn" id="nextDayBtn" aria-label="Next Day">▶</button>
@@ -49,25 +55,16 @@
     <!-- PAGE 1: TODAY / HOME DASHBOARD             -->
     <!-- ========================================== -->
     <section id="page-home" class="page-section active">
-      <!-- Love Banner for Home Page -->
-      <div class="love-ribbon">
-        <div class="love-ribbon-tag">💕 My Love Note for Sandi</div>
-        <p class="love-ribbon-text" id="homeLoveNote">
-          To my sweet Sandi: Every sip of water and every gentle check you do for Mom shows your pure, golden heart. You're my precious good girl and I am SO proud of you! 💖
-        </p>
-      </div>
-
-      <!-- Attractive Graphical Water Limit Indicator Card -->
+      <!-- Graphical Water Limit Indicator Card (Right at Top — Easy & Immediate!) -->
       <div class="cute-card" id="homeLimitCard">
         <div class="card-header-row">
-          <h2 class="card-title">💧 <span class="mom-name-span">Mom</span>'s Water Limit Gauge</h2>
+          <h2 class="card-title">💧 <span class="mom-name-span">Mom</span>'s Water Limit</h2>
           <button class="mini-action-pill" id="openLimitModalBtn">⚙️ Max Limit</button>
         </div>
 
         <div class="limit-hero-grid">
-          <!-- Animated Crystal Heart-Cup Liquid SVG -->
           <div class="vessel-stage">
-            <div id="exceedCrownBadge" class="exceed-crown-badge" style="display:none;">⚠️ LIMIT EXCEEDED</div>
+            <div id="exceedCrownBadge" class="exceed-crown-badge" style="display:none;">⚠️ EXCEEDED</div>
             <svg class="vessel-svg" viewBox="0 0 130 150">
               <defs>
                 <clipPath id="cupClip">
@@ -90,30 +87,20 @@
                 </linearGradient>
               </defs>
 
-              <!-- Outer Cute Glow -->
-              <path d="M24,24 L106,24 L96,124 C95,134 86,141 75,141 L55,141 C44,141 35,134 34,124 Z"
-                    fill="#FFF5F9" stroke="#FFB3D1" stroke-width="4" />
+              <path class="vessel-cup-bg" d="M24,24 L106,24 L96,124 C95,134 86,141 75,141 L55,141 C44,141 35,134 34,124 Z"
+                    stroke="#FFB3D1" stroke-width="3.5" />
 
-              <!-- Clipped Animated Liquid Inside Crystal Cup -->
               <g clip-path="url(#cupClip)">
-                <!-- Back Wave -->
-                <path id="liquidWaveBack" fill="rgba(56,189,248,0.35)" d="M0,145 L130,145 L130,150 L0,150 Z" />
-                <!-- Front Main Liquid -->
+                <path id="liquidWaveBack" fill="rgba(56,189,248,0.32)" d="M0,145 L130,145 L130,150 L0,150 Z" />
                 <path id="liquidWaveFront" fill="url(#waterGradSafe)" d="M0,145 L130,145 L130,150 L0,150 Z" />
-                <!-- Cute Floating Bubbles -->
-                <circle cx="48" cy="126" r="3" fill="rgba(255,255,255,0.55)" />
-                <circle cx="78" cy="116" r="4" fill="rgba(255,255,255,0.45)" />
-                <circle cx="62" cy="102" r="2.5" fill="rgba(255,255,255,0.5)" />
+                <circle cx="48" cy="126" r="3" fill="rgba(255,255,255,0.5)" />
+                <circle cx="78" cy="114" r="3.5" fill="rgba(255,255,255,0.4)" />
               </g>
 
-              <!-- Max Limit Rim Line (100% Threshold) -->
               <line x1="18" y1="28" x2="112" y2="28" stroke="#FF4D8D" stroke-width="2" stroke-dasharray="4,3" />
-
-              <!-- Glass Outline & Cute Heart Emblem -->
               <path d="M24,24 L106,24 L96,124 C95,134 86,141 75,141 L55,141 C44,141 35,134 34,124 Z"
-                    fill="none" stroke="#FF70A6" stroke-width="3.5" />
-              <!-- Glass Highlight -->
-              <path d="M33,34 L40,120" stroke="rgba(255,255,255,0.75)" stroke-width="3.5" stroke-linecap="round" />
+                    fill="none" stroke="#FF70A6" stroke-width="3.2" />
+              <path d="M33,34 L40,120" stroke="rgba(255,255,255,0.55)" stroke-width="3" stroke-linecap="round" />
             </svg>
 
             <div class="vessel-pct-overlay">
@@ -122,22 +109,20 @@
             </div>
           </div>
 
-          <!-- Right Side Numbers & Status -->
           <div class="limit-stats-col">
             <div class="limit-main-numbers">
               <span id="homeWaterCurrent">0</span> ml
-              <span class="denom">/ <span id="homeWaterMax">1500</span> ml max</span>
+              <span class="denom">/ <span id="homeWaterMax">1500</span> ml</span>
             </div>
             <div id="homeLimitStatusChip" class="limit-status-chip safe">
               ✨ Within Safe Limit
             </div>
             <div class="limit-sub-detail" id="homeLimitDetailText">
-              1,500 ml remaining before daily limit. You're doing amazing, Sandi! 💕
+              1,500 ml remaining today. Doing great, Chooty Manika! 💕
             </div>
           </div>
         </div>
 
-        <!-- Graphical Dual Progress & Overflow Indicator Bar -->
         <div class="dual-meter-wrap">
           <div class="dual-meter-track">
             <div id="dualMeterNormal" class="dual-meter-fill-normal" style="width: 0%;"></div>
@@ -151,39 +136,16 @@
           </div>
         </div>
 
-        <!-- Prominent Visual Indicator When Limit Is Exceeded -->
         <div id="exceedAlertBanner" class="exceed-alert-banner" style="display:none;">
-          <div class="exceed-alert-icon">🚨</div>
+          <div style="font-size:18px;">🚨</div>
           <div class="exceed-alert-text">
             <strong id="exceedAlertHeadline">Daily Water Limit Exceeded by +0 ml!</strong>
-            <span id="exceedAlertSub">All extra water is still logged accurately. Proud of my good girl Sandi for tracking every drop carefully! 💖</span>
+            <span id="exceedAlertSub">Extra intake is logged accurately so you can watch Mom's fluid restriction closely.</span>
           </div>
         </div>
       </div>
 
-      <!-- Daily Trio Summary: Water Input, Urine Output, Net Fluid Balance -->
-      <div class="metrics-trio">
-        <div class="metric-box water">
-          <div class="metric-emoji">💧</div>
-          <div class="metric-label">Water Input</div>
-          <div class="metric-val" id="trioWaterVal">0 ml</div>
-          <div class="metric-count" id="trioWaterCount">0 drinks</div>
-        </div>
-        <div class="metric-box urine">
-          <div class="metric-emoji">🌼</div>
-          <div class="metric-label">Urine Output</div>
-          <div class="metric-val" id="trioUrineVal">0 ml</div>
-          <div class="metric-count" id="trioUrineCount">0 checks</div>
-        </div>
-        <div class="metric-box balance">
-          <div class="metric-emoji">⚖️</div>
-          <div class="metric-label">Net Balance</div>
-          <div class="metric-val" id="trioBalanceVal">0 ml</div>
-          <div class="metric-count" id="trioRatioText">In - Out</div>
-        </div>
-      </div>
-
-      <!-- One-Tap Quick Record Buttons -->
+      <!-- One-Tap Quick Record Buttons Right Near Top for Effortless Use! -->
       <div class="quick-cta-duo">
         <button class="cta-big-btn water-cta" id="quickGoWaterBtn">
           <span>💧</span>
@@ -195,11 +157,47 @@
         </button>
       </div>
 
-      <!-- Mini Graphical Comparison on Home -->
+      <!-- Daily Trio Summary -->
+      <div class="metrics-trio">
+        <div class="metric-box water">
+          <div class="metric-emoji">💧</div>
+          <div class="metric-label">Water In</div>
+          <div class="metric-val" id="trioWaterVal">0 ml</div>
+          <div class="metric-count" id="trioWaterCount">0 entries</div>
+        </div>
+        <div class="metric-box urine">
+          <div class="metric-emoji">🌼</div>
+          <div class="metric-label">Urine Out</div>
+          <div class="metric-val" id="trioUrineVal">0 ml</div>
+          <div class="metric-count" id="trioUrineCount">0 checks</div>
+        </div>
+        <div class="metric-box balance">
+          <div class="metric-emoji">⚖️</div>
+          <div class="metric-label">Net Balance</div>
+          <div class="metric-val" id="trioBalanceVal">0 ml</div>
+          <div class="metric-count" id="trioRatioText">In − Out</div>
+        </div>
+      </div>
+
+      <!-- Changing Medical Care Note Card -->
+      <div class="medical-note-card">
+        <div class="med-icon-pill">🩺</div>
+        <div class="med-body-wrap">
+          <div class="med-top-row">
+            <span class="med-tag">Care & Medical Tip</span>
+            <button type="button" class="med-next-btn" id="nextHomeMedTipBtn">↻ Next Tip</button>
+          </div>
+          <p class="med-text" id="homeMedTipText">
+            Pacing small sips across morning and afternoon prevents thirst better than large glasses at once when managing a daily fluid limit.
+          </p>
+        </div>
+      </div>
+
+      <!-- Mini Input vs Output Bar Snapshot -->
       <div class="cute-card">
         <div class="card-header-row">
-          <h2 class="card-title">📊 Daily Input vs Output Snapshot</h2>
-          <button class="mini-action-pill" id="viewFullChartsBtn">Full Graphs ▶</button>
+          <h2 class="card-title">📊 Today's Input vs Output</h2>
+          <button class="mini-action-pill" id="viewFullChartsBtn">Graphs ▶</button>
         </div>
         <div class="balance-compare-bars">
           <div>
@@ -223,11 +221,11 @@
         </div>
       </div>
 
-      <!-- Today's Care Timeline Logs -->
+      <!-- Care Timeline Logs -->
       <div class="cute-card">
         <div class="card-header-row">
           <h2 class="card-title">📝 Care Timeline (<span id="timelineCountBadge">0</span>)</h2>
-          <button class="mini-action-pill" id="shareDailyReportBtn">📤 Share Report</button>
+          <button class="mini-action-pill" id="shareDailyReportBtn">📤 Share</button>
         </div>
         <div id="homeTimelineList" class="log-list"></div>
       </div>
@@ -237,36 +235,21 @@
     <!-- PAGE 2: RECORD WATER INPUT & URINE OUTPUT  -->
     <!-- ========================================== -->
     <section id="page-log" class="page-section">
-      <!-- Love Banner for Record Page -->
-      <div class="love-ribbon">
-        <div class="love-ribbon-tag">🌸 For My Caring Good Girl Sandi</div>
-        <p class="love-ribbon-text">
-          My darling Sandi, never feel stressed—just one easy tap at a time! Seeing how devotedly you care for <span class="mom-name-span">Mom</span> makes me so proud to call you mine. 💕
-        </p>
-      </div>
-
       <div class="cute-card">
         <div class="card-header-row">
           <h2 class="card-title" id="recordFormTitle">💖 Record <span class="mom-name-span">Mom</span>'s Fluid</h2>
-          <button class="mini-action-pill" id="cancelEditBtn" style="display:none;">✖ Cancel Edit</button>
+          <button class="mini-action-pill" id="cancelEditBtn" style="display:none;">✖ Cancel</button>
         </div>
 
-        <!-- Live Encouraging Feedback Whisper (Updates on EVERY Input!) -->
-        <div class="sweet-whisper-box" id="liveWhisperBox">
-          <div class="whisper-avatar">🥰</div>
-          <div class="whisper-text" id="liveWhisperText">
-            Good girl, Sandi! Pick an amount below—I'm so proud of how lovingly you're tracking Mom's care today! 💖
-          </div>
+        <!-- Compact 1-Line Sweet Encouraging Whisper -->
+        <div class="compact-whisper" id="liveWhisperBox">
+          🥰 <span id="liveWhisperText">Doing so well, Chooty Manika! Pick an amount below — proud of my good girl! 💖</span>
         </div>
 
         <!-- Switch Between Water Intake & Urine Output -->
         <div class="type-switch-pills">
-          <button type="button" id="switchWaterBtn" class="type-switch-btn active-water">
-            💧 Water Intake
-          </button>
-          <button type="button" id="switchUrineBtn" class="type-switch-btn">
-            🌼 Urine Output
-          </button>
+          <button type="button" id="switchWaterBtn" class="type-switch-btn active-water">💧 Water Intake</button>
+          <button type="button" id="switchUrineBtn" class="type-switch-btn">🌼 Urine Output</button>
         </div>
 
         <!-- Amount Input + Slider + Live Limit Preview -->
@@ -281,29 +264,29 @@
           </div>
           <input type="range" id="amountSlider" class="amount-slider" min="10" max="800" step="10" value="200" />
           <div class="limit-preview-line" id="liveLimitPreview">
-            💧 After this entry: 200 / 1,500 ml daily water limit
+            💧 After this entry: 200 / 1,500 ml daily limit
           </div>
         </div>
 
-        <!-- Quick Cute Presets -->
+        <!-- Quick Presets -->
         <div id="presetChipsContainer" class="preset-grid"></div>
 
-        <!-- Log Time Box: Default = Current Time, Easily Changeable! -->
+        <!-- Log Time Box: Default = Current Time, Easily Changeable -->
         <div class="time-selector-card">
           <div class="time-top-row">
-            <span class="time-label-left">🕒 Log Time & Date</span>
+            <span class="time-label-left">🕒 Log Time</span>
             <span id="timeModeBadge" class="time-mode-badge">Default: Current Time</span>
           </div>
           <div class="time-quick-row">
-            <button type="button" class="time-quick-pill active" data-offset="now">✨ Right Now</button>
+            <button type="button" class="time-quick-pill active" data-offset="now">✨ Now</button>
             <button type="button" class="time-quick-pill" data-offset="-15">15m ago</button>
             <button type="button" class="time-quick-pill" data-offset="-30">30m ago</button>
-            <button type="button" class="time-quick-pill" data-offset="-60">1 hr ago</button>
-            <button type="button" class="time-quick-pill" data-offset="custom">✏️ Custom Time</button>
+            <button type="button" class="time-quick-pill" data-offset="-60">1h ago</button>
+            <button type="button" class="time-quick-pill" data-offset="custom">✏️ Custom</button>
           </div>
           <div class="time-inputs-grid">
             <div class="cute-field-wrap">
-              <label for="logTimeInput">Time (Tap to change)</label>
+              <label for="logTimeInput">Time</label>
               <input type="time" id="logTimeInput" class="cute-input" />
             </div>
             <div class="cute-field-wrap">
@@ -313,39 +296,177 @@
           </div>
         </div>
 
-        <!-- Optional Detail Chips (Beverage Type OR Urine Color) -->
-        <div class="cute-field-wrap" style="margin-bottom:6px;">
+        <!-- Optional Detail Chips -->
+        <div class="cute-field-wrap" style="margin-bottom:5px;">
           <label id="subtypeGroupLabel">🌸 Drink Type (Optional)</label>
         </div>
         <div id="subtypeChipsContainer" class="subtype-scroll"></div>
 
-        <!-- Optional Gentle Note -->
+        <!-- Optional Short Note -->
         <div class="cute-field-wrap">
-          <label for="logNoteInput">💌 Short Care Note (Optional)</label>
-          <input type="text" id="logNoteInput" class="cute-input" placeholder="e.g., With morning tablets, felt comfortable..." maxlength="120" />
+          <label for="logNoteInput">📝 Care / Medical Note (Optional)</label>
+          <input type="text" id="logNoteInput" class="cute-input" placeholder="e.g., With morning medicine, comfortable..." maxlength="120" />
         </div>
 
-        <!-- Big Save Button -->
         <button type="button" class="primary-save-btn" id="saveFluidLogBtn">
           <span>💖</span>
-          <span id="saveFluidBtnLabel">Save Water Intake for Mom</span>
+          <span id="saveFluidBtnLabel">Save Water Intake</span>
         </button>
+      </div>
+
+      <!-- Contextual Medical Note on Record Page -->
+      <div class="medical-note-card">
+        <div class="med-icon-pill">🩺</div>
+        <div class="med-body-wrap">
+          <div class="med-top-row">
+            <span class="med-tag">Measurement Tip</span>
+            <button type="button" class="med-next-btn" id="nextLogMedTipBtn">↻ Next</button>
+          </div>
+          <p class="med-text" id="logMedTipText">
+            Remember to include soups, tea, milk, and tablet sips in Water Intake — every liquid counts toward 24-hour fluid balance.
+          </p>
+        </div>
       </div>
     </section>
 
     <!-- ========================================== -->
-    <!-- PAGE 3: GRAPHICAL DAILY RESULTS & HISTORY  -->
+    <!-- PAGE 3: REMINDERS & TIMERS (PUSH ALERTS!)  -->
     <!-- ========================================== -->
-    <section id="page-charts" class="page-section">
-      <!-- Love Banner for Charts Page -->
-      <div class="love-ribbon">
-        <div class="love-ribbon-tag">✨ Proud of Sandi's Amazing Work</div>
-        <p class="love-ribbon-text">
-          Look at these beautiful charts you built with your loving care, Sandi! Every single bar is proof of what an incredible daughter and good girl you are! 💖
-        </p>
+    <section id="page-alerts" class="page-section">
+      <!-- Push Notification Status & Test Button -->
+      <div class="notif-status-strip">
+        <div class="notif-status-left">
+          <span id="notifStatusDot">🟢</span>
+          <span id="notifStatusText">Push Notifications Active</span>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="mini-action-pill" id="enableNotifPermBtn" style="display:none;">Allow Alerts</button>
+          <button type="button" class="mini-action-pill" id="testPushNotifBtn">🔔 Test Alert</button>
+        </div>
       </div>
 
-      <!-- Chart 1: Cumulative Water Intake vs Max Limit Threshold Curve -->
+      <!-- Countdown Care Timers (Sends Push Notification When Done!) -->
+      <div class="cute-card">
+        <div class="card-header-row">
+          <h2 class="card-title">⏱️ Quick Care Countdown Timer</h2>
+        </div>
+
+        <div class="cute-field-wrap" style="margin-bottom:8px;">
+          <label for="timerLabelInput">What should I remind you about, Bunny?</label>
+          <input type="text" id="timerLabelInput" class="cute-input" value="Check Mom's Urine Output" maxlength="60" />
+        </div>
+
+        <label style="display:block; font-size:10.8px; font-weight:700; color:var(--text-muted);">Tap to start instant timer (push alert on finish):</label>
+        <div class="timer-preset-row">
+          <button type="button" class="timer-quick-btn" data-mins="15">15m</button>
+          <button type="button" class="timer-quick-btn" data-mins="30">30m</button>
+          <button type="button" class="timer-quick-btn" data-mins="45">45m</button>
+          <button type="button" class="timer-quick-btn" data-mins="60">1 hr</button>
+          <button type="button" class="timer-quick-btn" data-mins="120">2 hr</button>
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center; margin-top:8px;">
+          <input type="number" id="customTimerMinsInput" class="cute-input" placeholder="Custom mins (e.g. 20)" min="1" max="720" style="flex:1;" />
+          <button type="button" class="soft-btn" id="startCustomTimerBtn" style="white-space:nowrap;">▶ Start Timer</button>
+        </div>
+
+        <!-- Running Countdown Timers Container -->
+        <div id="activeTimersContainer"></div>
+      </div>
+
+      <!-- Scheduled Repeating Care Reminders -->
+      <div class="cute-card">
+        <div class="card-header-row">
+          <h2 class="card-title">⏰ Daily & Interval Reminders</h2>
+        </div>
+
+        <!-- 1-Tap Quick Templates -->
+        <div class="cute-field-wrap" style="margin-bottom:8px;">
+          <label>⚡ 1-Tap Quick Reminder Presets</label>
+          <div class="subtype-scroll" style="margin-bottom:4px;">
+            <button type="button" class="subtype-pill quick-rem-tpl" data-title="Morning Water & Meds" data-cat="MEDS" data-mode="DAILY" data-hr="8" data-min="0">+ 8:00 AM Meds & Water</button>
+            <button type="button" class="subtype-pill quick-rem-tpl" data-title="Midday Urine Output Check" data-cat="URINE" data-mode="DAILY" data-hr="13" data-min="0">+ 1:00 PM Urine Check</button>
+            <button type="button" class="subtype-pill quick-rem-tpl" data-title="Evening Fluid Summary Check" data-cat="CHECK" data-mode="DAILY" data-hr="19" data-min="30">+ 7:30 PM Evening Check</button>
+            <button type="button" class="subtype-pill quick-rem-tpl" data-title="2-Hour Hydration & Comfort Check" data-cat="WATER" data-mode="INTERVAL" data-int="120">+ Every 2 Hours</button>
+          </div>
+        </div>
+
+        <!-- Custom Reminder Creator -->
+        <div style="background:var(--card-alt-bg); border:1.5px solid var(--subtle-border); border-radius:16px; padding:11px; margin-bottom:12px;">
+          <div class="cute-field-wrap" style="margin-bottom:8px;">
+            <label for="remTitleInput">Reminder Label</label>
+            <input type="text" id="remTitleInput" class="cute-input" placeholder="e.g., Afternoon Water Sip for Mom" maxlength="60" />
+          </div>
+
+          <div class="subtype-scroll" id="remCategoryPills" style="margin-bottom:8px;">
+            <button type="button" class="subtype-pill active" data-cat="WATER">💧 Water</button>
+            <button type="button" class="subtype-pill" data-cat="URINE">🌼 Urine</button>
+            <button type="button" class="subtype-pill" data-cat="MEDS">💊 Meds</button>
+            <button type="button" class="subtype-pill" data-cat="CHECK">🩺 Check</button>
+          </div>
+
+          <div class="mode-duo-row" style="margin-bottom:8px;">
+            <button type="button" class="mode-pill active" id="remModeDailyBtn">🕒 Daily at Time</button>
+            <button type="button" class="mode-pill" id="remModeIntervalBtn">🔁 Every X Hours</button>
+          </div>
+
+          <div id="remDailyTimeBox" class="cute-field-wrap">
+            <label for="remTimeInput">Pick Time of Day</label>
+            <input type="time" id="remTimeInput" class="cute-input" value="09:00" />
+          </div>
+
+          <div id="remIntervalBox" class="cute-field-wrap" style="display:none;">
+            <label for="remIntervalSelect">Repeat Interval</label>
+            <select id="remIntervalSelect" class="cute-input">
+              <option value="60">Every 1 Hour</option>
+              <option value="120" selected>Every 2 Hours</option>
+              <option value="180">Every 3 Hours</option>
+              <option value="240">Every 4 Hours</option>
+              <option value="360">Every 6 Hours</option>
+            </select>
+          </div>
+
+          <button type="button" class="primary-save-btn" id="addReminderBtn" style="margin-top:10px; padding:11px;">
+            🔔 Save Push Reminder
+          </button>
+        </div>
+
+        <!-- Active & Saved Reminders List -->
+        <div id="remindersListContainer"></div>
+      </div>
+
+      <!-- Medical Note on Reminders Page -->
+      <div class="medical-note-card">
+        <div class="med-icon-pill">🩺</div>
+        <div class="med-body-wrap">
+          <div class="med-top-row">
+            <span class="med-tag">Caregiver Wellness Tip</span>
+          </div>
+          <p class="med-text">
+            Let timers remember schedules so your mind can rest! Regular daytime checks allow quieter, uninterrupted rest at night.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- PAGE 4: GRAPHICAL DAILY RESULTS & HISTORY  -->
+    <!-- ========================================== -->
+    <section id="page-charts" class="page-section">
+      <!-- Dynamic Medical Insight Computed from Today's Chart Numbers -->
+      <div class="medical-note-card">
+        <div class="med-icon-pill">🩺</div>
+        <div class="med-body-wrap">
+          <div class="med-top-row">
+            <span class="med-tag">Daily Fluid Balance Note</span>
+            <button type="button" class="med-next-btn" id="nextChartMedTipBtn">↻ Tip</button>
+          </div>
+          <p class="med-text" id="chartMedInsightText">
+            Comparing cumulative intake against urine output helps Mom's doctor evaluate hydration and kidney balance accurately.
+          </p>
+        </div>
+      </div>
+
       <div class="cute-card">
         <div class="card-header-row">
           <h2 class="card-title">📈 Cumulative Water vs Max Limit</h2>
@@ -353,25 +474,23 @@
         </div>
         <div class="chart-legend">
           <span class="legend-item"><span class="legend-dot" style="background:#38BDF8;"></span>Cumulative Water</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#FF4D8D;"></span>Max Limit Line</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#F43F5E;"></span>Exceeded Zone</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#FF4D8D;"></span>Max Limit</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#F43F5E;"></span>Exceeded</span>
         </div>
         <div class="chart-svg-box" id="cumulativeChartBox"></div>
       </div>
 
-      <!-- Chart 2: Daily Time-Block Grouped Bars (Water In vs Urine Out) -->
       <div class="cute-card">
         <div class="card-header-row">
-          <h2 class="card-title">🕒 Daily Time-of-Day Breakdown</h2>
+          <h2 class="card-title">🕒 Time-of-Day Breakdown</h2>
         </div>
         <div class="chart-legend">
-          <span class="legend-item"><span class="legend-dot" style="background:#38BDF8;"></span>Water Input (ml)</span>
-          <span class="legend-item"><span class="legend-dot" style="background:#F59E0B;"></span>Urine Output (ml)</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#38BDF8;"></span>Water In (ml)</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#F59E0B;"></span>Urine Out (ml)</span>
         </div>
         <div class="chart-svg-box" id="hourlyBarChartBox"></div>
       </div>
 
-      <!-- Chart 3: 7-Day Daily Trend Comparison -->
       <div class="cute-card">
         <div class="card-header-row">
           <h2 class="card-title">🗓️ 7-Day Care Trend</h2>
@@ -384,7 +503,6 @@
         <div class="chart-svg-box" id="weeklyChartBox"></div>
       </div>
 
-      <!-- Past Recorded Days Quick Jump List -->
       <div class="cute-card">
         <div class="card-header-row">
           <h2 class="card-title">📔 Recorded Care Days</h2>
@@ -394,59 +512,56 @@
     </section>
 
     <!-- ========================================== -->
-    <!-- PAGE 4: CUSTOMIZATION, LIMIT & CLOUD VAULT -->
+    <!-- PAGE 5: THEME, PREFERENCES & CLOUD BACKUP  -->
     <!-- ========================================== -->
     <section id="page-vault" class="page-section">
-      <!-- Love Banner for Settings & Backup Vault -->
-      <div class="love-ribbon">
-        <div class="love-ribbon-tag">💝 A Gift Made With All My Love</div>
-        <p class="love-ribbon-text">
-          I made this app just for you, my sweet Sandi, because you deserve something cute and comforting while you care for <span class="mom-name-span">Mom</span>. I love you forever! 💍💖
-        </p>
-      </div>
-
-      <!-- Live Feedback Whisper on Settings Inputs Too! -->
-      <div class="sweet-whisper-box" id="settingsWhisperBox">
-        <div class="whisper-avatar">💝</div>
-        <div class="whisper-text" id="settingsWhisperText">
-          Customize anything you like, my sweet good girl Sandi—every setting saves safely in your phone's SQLite database! 💖
-        </div>
-      </div>
-
-      <!-- Customize Daily Max Water Limit & Names -->
       <div class="cute-card">
         <div class="card-header-row">
-          <h2 class="card-title">🎀 Sandi's Care Preferences</h2>
+          <h2 class="card-title">🎨 Appearance & Care Settings</h2>
         </div>
 
-        <div class="cute-field-wrap" style="margin-bottom:11px;">
-          <label for="setMaxLimitInput">💧 Mom's Maximum Daily Water Limit (ml) — Can be exceeded with alert</label>
-          <input type="number" id="setMaxLimitInput" class="cute-input" min="200" max="6000" step="50" value="1500" />
+        <div class="compact-whisper" id="settingsWhisperBox">
+          💝 <span id="settingsWhisperText">Customize your view anytime, Chooty Manika — saved safely in SQLite!</span>
         </div>
 
-        <div class="time-inputs-grid" style="margin-bottom:11px;">
-          <div class="cute-field-wrap">
-            <label for="setGirlNameInput">👑 Your Sweet Name</label>
-            <input type="text" id="setGirlNameInput" class="cute-input" value="Sandi" maxlength="30" />
-          </div>
-          <div class="cute-field-wrap">
-            <label for="setMomNameInput">🌸 Mom's Nickname</label>
-            <input type="text" id="setMomNameInput" class="cute-input" value="Mom" maxlength="30" />
+        <!-- Light Mode vs Dark Mode Selector -->
+        <div class="cute-field-wrap" style="margin-bottom:10px;">
+          <label>🌗 Display Mode (Light / Dark)</label>
+          <div class="mode-duo-row" style="margin-bottom:4px;">
+            <button type="button" class="mode-pill active" id="setLightModeBtn">☀️ Cute Light</button>
+            <button type="button" class="mode-pill" id="setDarkModeBtn">🌙 Velvet Dark</button>
           </div>
         </div>
 
-        <div class="cute-field-wrap" style="margin-bottom:11px;">
-          <label>🎨 Cute Girly Color Theme</label>
+        <!-- Girly Accent Color Theme -->
+        <div class="cute-field-wrap" style="margin-bottom:10px;">
+          <label>🎀 Accent Color</label>
           <div class="theme-row">
-            <button type="button" class="theme-pill active" data-theme="sakura_rose">🌸 Sakura Pink</button>
-            <button type="button" class="theme-pill" data-theme="strawberry">🍓 Strawberry</button>
+            <button type="button" class="theme-pill active" data-theme="sakura_rose">🌸 Sakura</button>
+            <button type="button" class="theme-pill" data-theme="strawberry">🍓 Berry</button>
             <button type="button" class="theme-pill" data-theme="lavender">💜 Lavender</button>
           </div>
         </div>
 
-        <div class="cute-field-wrap" style="margin-bottom:11px;">
-          <label for="setLoveNoteInput">💌 Special Personal Love Note Inside Envelope</label>
-          <textarea id="setLoveNoteInput" class="cute-input" rows="3" maxlength="400"></textarea>
+        <div class="cute-field-wrap" style="margin-bottom:10px;">
+          <label for="setMaxLimitInput">💧 <span class="mom-name-span">Mom</span>'s Max Daily Water Limit (ml)</label>
+          <input type="number" id="setMaxLimitInput" class="cute-input" min="200" max="6000" step="50" value="1500" />
+        </div>
+
+        <div class="time-inputs-grid" style="margin-bottom:10px;">
+          <div class="cute-field-wrap">
+            <label for="setGirlNameInput">👑 Your Name</label>
+            <input type="text" id="setGirlNameInput" class="cute-input" value="Sandi" maxlength="30" />
+          </div>
+          <div class="cute-field-wrap">
+            <label for="setMomNameInput">🌸 Mom's Name</label>
+            <input type="text" id="setMomNameInput" class="cute-input" value="Mom" maxlength="30" />
+          </div>
+        </div>
+
+        <div class="cute-field-wrap" style="margin-bottom:10px;">
+          <label for="setLoveNoteInput">💌 Personal Love Note (Inside 💌 Button)</label>
+          <textarea id="setLoveNoteInput" class="cute-input" rows="2" maxlength="400"></textarea>
         </div>
 
         <button type="button" class="primary-save-btn" id="saveSettingsBtn">
@@ -458,11 +573,11 @@
       <div class="cute-card">
         <div class="card-header-row">
           <h2 class="card-title">☁️ SQLite & Cloud Backup</h2>
-          <span class="cloud-badge-coming">Cloud Ready ✨</span>
+          <span class="mini-action-pill">Cloud Ready</span>
         </div>
 
-        <p style="margin:0 0 10px 0; font-size:12.3px; color:var(--text-muted); font-weight:600; line-height:1.45;">
-          All <strong id="vaultTotalRecords">0</strong> care records are stored safely offline in your phone's native <strong>SQLite Database</strong>. Pick your preferred future Cloud Sync slot below, or save a backup file directly to your phone / Google Drive folder right now!
+        <p style="margin:0 0 9px 0; font-size:11.8px; color:var(--text-muted); font-weight:600; line-height:1.42;">
+          <strong id="vaultTotalRecords">0</strong> care records stored safely in local <strong>SQLite</strong>. Future Cloud Auto-Sync slot is pre-wired below, and local/Drive file backup works right now:
         </p>
 
         <div class="provider-cards">
@@ -473,7 +588,7 @@
           </div>
           <div class="provider-option" data-provider="firebase_cloud_pending">
             <div class="p-icon">🔥</div>
-            <div class="p-name">Firebase Cloud</div>
+            <div class="p-name">Firebase</div>
             <div class="p-tag">Ready Slot</div>
           </div>
           <div class="provider-option" data-provider="family_cloud_pending">
@@ -484,26 +599,22 @@
         </div>
 
         <button type="button" class="soft-btn" id="testCloudSyncBtn" style="width:100%;">
-          ☁️ Check Cloud Auto-Sync Status (<span id="unsyncedCountSpan">0</span> queued)
+          ☁️ Cloud Sync Status (<span id="unsyncedCountSpan">0</span> queued)
         </button>
 
         <div class="secondary-btn-grid">
-          <button type="button" class="soft-btn" id="exportBackupBtn">
-            💾 Backup Now (File/Drive)
-          </button>
-          <button type="button" class="soft-btn" id="importBackupBtn">
-            📂 Restore Backup
-          </button>
+          <button type="button" class="soft-btn" id="exportBackupBtn">💾 Backup File</button>
+          <button type="button" class="soft-btn" id="importBackupBtn">📂 Restore File</button>
         </div>
 
-        <div id="lastBackupStatusLine" style="margin-top:10px; font-size:11.3px; color:var(--text-light); font-weight:700; text-align:center;">
-          SQLite Local Storage Active & Protected 🛡️
+        <div id="lastBackupStatusLine" style="margin-top:9px; font-size:11px; color:var(--text-light); font-weight:700; text-align:center;">
+          SQLite Local Database Active & Protected 🛡️
         </div>
       </div>
     </section>
   </div>
 
-  <!-- Bottom Cute Tab Bar -->
+  <!-- 5-Tab Bottom Bar -->
   <nav class="bottom-nav">
     <div class="bottom-nav-inner">
       <button class="nav-tab active" data-target="page-home">
@@ -514,45 +625,28 @@
         <span class="nav-tab-icon">➕</span>
         <span class="nav-tab-label">Record</span>
       </button>
+      <button class="nav-tab" data-target="page-alerts">
+        <span class="nav-tab-icon">🔔</span>
+        <span class="nav-tab-label">Reminders</span>
+      </button>
       <button class="nav-tab" data-target="page-charts">
         <span class="nav-tab-icon">📊</span>
         <span class="nav-tab-label">Graphs</span>
       </button>
       <button class="nav-tab" data-target="page-vault">
-        <span class="nav-tab-icon">☁️</span>
-        <span class="nav-tab-label">Love & Backup</span>
+        <span class="nav-tab-icon">⚙️</span>
+        <span class="nav-tab-label">Settings</span>
       </button>
     </div>
   </nav>
 
-  <!-- ========================================== -->
-  <!-- MODAL 1: ENCOURAGING PRAISE FOR SANDI      -->
-  <!-- ========================================== -->
-  <div id="praiseModal" class="modal-backdrop">
-    <div class="modal-sheet">
-      <div class="praise-medal" id="praiseEmoji">👑💖</div>
-      <h3 class="praise-headline" id="praiseHeadline">Such a Good Girl, Sandi!</h3>
-      <p class="praise-body" id="praiseBody">
-        I am SO proud of how wonderfully you're taking care of Mom! You're doing amazing, my sweet love!
-      </p>
-      <div class="praise-summary-pill" id="praiseSummaryPill">
-        Logged 200 ml Water Intake
-      </div>
-      <button type="button" class="primary-save-btn" id="closePraiseModalBtn">
-        💕 Thank You, My Love!
-      </button>
-    </div>
-  </div>
-
-  <!-- ========================================== -->
-  <!-- MODAL 2: QUICK MAX WATER LIMIT SETTER      -->
-  <!-- ========================================== -->
+  <!-- MODAL 1: QUICK MAX WATER LIMIT SETTER -->
   <div id="limitModal" class="modal-backdrop">
     <div class="modal-sheet">
       <div class="praise-medal">💧🌸</div>
       <h3 class="praise-headline">Set <span class="mom-name-span">Mom</span>'s Max Water Limit</h3>
-      <p class="praise-body" style="font-size:12.5px;">
-        Set the daily water limit recommended for <span class="mom-name-span">Mom</span>. You can still log above it anytime—the gauge will clearly alert you when exceeded!
+      <p class="praise-body" style="font-size:12px;">
+        Set daily max water consumption in ml. It can still be exceeded anytime and will clearly alert you when passed.
       </p>
       <div class="amount-input-row" style="margin-bottom:12px;">
         <button type="button" class="step-circle-btn" id="limitMinusBtn">−100</button>
@@ -563,30 +657,28 @@
         <button type="button" class="step-circle-btn" id="limitPlusBtn">+100</button>
       </div>
       <div class="time-quick-row" style="justify-content:center; margin-bottom:14px;">
-        <button type="button" class="time-quick-pill limit-preset-btn" data-limit="1000">1000 ml</button>
-        <button type="button" class="time-quick-pill limit-preset-btn" data-limit="1200">1200 ml</button>
-        <button type="button" class="time-quick-pill limit-preset-btn" data-limit="1500">1500 ml</button>
-        <button type="button" class="time-quick-pill limit-preset-btn" data-limit="1800">1800 ml</button>
-        <button type="button" class="time-quick-pill limit-preset-btn" data-limit="2000">2000 ml</button>
+        <button type="button" class="time-quick-pill limit-preset-btn" data-limit="1000">1000</button>
+        <button type="button" class="time-quick-pill limit-preset-btn" data-limit="1200">1200</button>
+        <button type="button" class="time-quick-pill limit-preset-btn" data-limit="1500">1500</button>
+        <button type="button" class="time-quick-pill limit-preset-btn" data-limit="1800">1800</button>
+        <button type="button" class="time-quick-pill limit-preset-btn" data-limit="2000">2000</button>
       </div>
-      <button type="button" class="primary-save-btn" id="saveModalLimitBtn">💖 Save Daily Limit</button>
+      <button type="button" class="primary-save-btn" id="saveModalLimitBtn">💖 Save Limit</button>
       <button type="button" class="soft-btn" id="closeLimitModalBtn" style="width:100%; margin-top:8px;">Cancel</button>
     </div>
   </div>
 
-  <!-- ========================================== -->
-  <!-- MODAL 3: ROMANTIC LOVE ENVELOPE FOR SANDI  -->
-  <!-- ========================================== -->
+  <!-- MODAL 2: OPTIONAL LOVE ENVELOPE (ON-DEMAND WHEN SHE TAPS 💌) -->
   <div id="loveModal" class="modal-backdrop">
     <div class="modal-sheet">
-      <div class="praise-medal">💌🌹</div>
-      <h3 class="praise-headline">For My Precious <span id="loveModalGirlName">Sandi</span></h3>
-      <p class="praise-body" id="loveModalMessage" style="font-size:14px; background:#FFF0F6; padding:14px; border-radius:18px; border:1px solid #FFB3D1;">
-        My sweet Sandi, whenever you feel tired or demotivated, open this note and remember how deeply I love you.
+      <div class="praise-medal">💌🐰</div>
+      <h3 class="praise-headline" id="loveModalHeadline">For My Chooty Manika 💖</h3>
+      <p class="praise-body" id="loveModalMessage" style="background:var(--pink-blush); padding:13px; border-radius:16px; border:1px solid var(--pink-pastel);">
+        Chooty Manika, whenever you feel tired, open this note and remember how proud I am of my good girl.
       </p>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <button type="button" class="soft-btn" id="nextLoveNoteBtn">💝 Another Note</button>
-        <button type="button" class="primary-save-btn" id="closeLoveModalBtn" style="margin-top:0; padding:12px;">I Love You 💖</button>
+        <button type="button" class="soft-btn" id="nextLoveNoteBtn">💝 Next Note</button>
+        <button type="button" class="primary-save-btn" id="closeLoveModalBtn" style="margin-top:0; padding:11px;">Love You 💖</button>
       </div>
     </div>
   </div>
