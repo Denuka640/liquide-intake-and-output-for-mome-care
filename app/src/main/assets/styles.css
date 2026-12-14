@@ -1304,3 +1304,250 @@ body.dark-mode .ambient-blob {
 
 .page-section { display: none; }
 .page-section.active { display: block; }
+
+/* ========================================================================= */
+/* ANIMATED SPLASH SCREEN                                                    */
+/* ========================================================================= */
+.app-splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  background: linear-gradient(165deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bottom) 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 48px 24px 34px 24px;
+  text-align: center;
+  transition: opacity 0.38s ease, visibility 0.38s ease;
+}
+
+.app-splash-screen.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.splash-center-box {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.splash-logo-orb {
+  width: 104px;
+  height: 104px;
+  border-radius: 32px;
+  background: linear-gradient(145deg, #FF5E9C, #FF8EBB);
+  box-shadow: 0 14px 34px rgba(255, 77, 141, 0.34);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 50px;
+  margin-bottom: 16px;
+  animation: splashPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes splashPulse {
+  0%, 100% { transform: scale(1) translateY(0); }
+  50% { transform: scale(1.06) translateY(-4px); }
+}
+
+.splash-app-title {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 900;
+  color: var(--text-main);
+  letter-spacing: 0.2px;
+}
+
+.splash-tagline {
+  margin: 6px 0 18px 0;
+  font-size: 12.8px;
+  font-weight: 700;
+  color: var(--pink-deep);
+}
+
+.splash-loader-track {
+  width: 170px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--track-bg);
+  overflow: hidden;
+}
+
+.splash-loader-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38BDF8, var(--pink-primary));
+  animation: splashProgress 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes splashProgress {
+  0% { width: 12%; }
+  100% { width: 100%; }
+}
+
+.splash-stamp-box {
+  background: var(--card-bg);
+  border: 1.5px solid var(--card-border);
+  border-radius: 16px;
+  padding: 9px 16px;
+  box-shadow: var(--shadow-soft);
+}
+
+.splash-stamp-label {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-light);
+}
+
+.splash-stamp-author {
+  font-size: 12.2px;
+  font-weight: 900;
+  color: var(--pink-deep);
+  margin-top: 2px;
+}
+
+/* ========================================================================= */
+/* "I MISS U PUPUU" WELCOME MODAL & UNPRESSABLE RUNAWAY BUTTON               */
+/* ========================================================================= */
+.pupuu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(20, 10, 29, 0.65);
+  backdrop-filter: blur(7px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  overflow: hidden;
+}
+
+.pupuu-backdrop.open {
+  display: flex;
+}
+
+.pupuu-card {
+  width: 100%;
+  max-width: 375px;
+  background: var(--card-bg);
+  border: 2px solid var(--pink-primary);
+  border-radius: 26px;
+  padding: 22px 18px 20px 18px;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.38);
+  text-align: center;
+  position: relative;
+  z-index: 201;
+}
+
+.pupuu-card.wiggle {
+  animation: cuteWiggle 0.36s ease;
+}
+
+@keyframes cuteWiggle {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-7px); }
+  75% { transform: translateX(7px); }
+}
+
+.pupuu-tod-badge {
+  display: inline-block;
+  background: var(--pink-blush);
+  border: 1px solid var(--pink-pastel);
+  color: var(--pink-deep);
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 4px 12px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.pupuu-miss-title {
+  margin: 4px 0 6px 0;
+  font-size: 23px;
+  font-weight: 900;
+  color: var(--text-main);
+  line-height: 1.22;
+}
+
+.pupuu-tease-sub {
+  margin: 0 0 16px 0;
+  font-size: 12.4px;
+  font-weight: 700;
+  color: var(--text-muted);
+  min-height: 18px;
+}
+
+.missed-too-btn {
+  width: 100%;
+  border: none;
+  border-radius: 18px;
+  padding: 14px 16px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #FFFFFF;
+  background: linear-gradient(135deg, var(--pink-primary), var(--pink-soft));
+  box-shadow: 0 10px 22px rgba(255, 77, 141, 0.35);
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.missed-too-btn:active {
+  transform: scale(0.96);
+}
+
+.runaway-home-slot {
+  margin-top: 12px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.runaway-dont-care-btn {
+  border: 1.5px solid var(--subtle-border);
+  background: var(--card-alt-bg);
+  color: var(--text-muted);
+  border-radius: 14px;
+  padding: 10px 18px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: none;
+  z-index: 210;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+  transition: left 0.16s cubic-bezier(0.22, 1, 0.36, 1), top 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ========================================================================= */
+/* DESIGNER TRADE STAMP FOOTER                                               */
+/* ========================================================================= */
+.trade-stamp-footer {
+  margin-top: 16px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: var(--card-bg);
+  border: 1px dashed var(--pink-pastel);
+  text-align: center;
+}
+
+.trade-stamp-line1 {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--pink-deep);
+  letter-spacing: 0.2px;
+}
+
+.trade-stamp-line2 {
+  font-size: 10.2px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+

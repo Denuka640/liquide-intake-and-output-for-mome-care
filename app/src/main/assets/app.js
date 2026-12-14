@@ -674,6 +674,7 @@
     bindRemindersAndTimers();
     bindSettingsAndVault();
     bindModals();
+    bindSplashAndPupuuWelcome();
 
     refreshAllViews();
     startLiquidWaveAnimation();
@@ -712,13 +713,20 @@
     }
   }
 
+  function getTimeOfDayGreeting() {
+    var hr = new Date().getHours();
+    if (hr >= 5 && hr < 12) return { text: 'Good Morning', icon: '☀️' };
+    if (hr >= 12 && hr < 17) return { text: 'Good Afternoon', icon: '🌸' };
+    return { text: 'Good Evening', icon: '🌙' };
+  }
+
   function syncPersonalizedText() {
     var m = getMomName();
+    var todObj = getTimeOfDayGreeting();
     var hr = new Date().getHours();
-    var tod = hr < 12 ? 'Good Morning' : (hr < 17 ? 'Good Afternoon' : 'Good Evening');
     var pet = PET_NAMES[hr % PET_NAMES.length];
 
-    document.getElementById('greetingTitle').textContent = tod + ', ' + pet + ' 💖';
+    document.getElementById('greetingTitle').textContent = todObj.text + ', ' + pet + ' 💖';
 
     var momSpans = document.querySelectorAll('.mom-name-span');
     for (var i = 0; i < momSpans.length; i++) {
@@ -2355,7 +2363,216 @@
     }
   }
 
+  // =========================================================================
+  // 12. SPLASH SCREEN & "I MISS U PUPUU" RUNAWAY WELCOME CARD
+  // =========================================================================
+  var RUNAWAY_TEASES = [
+    'Hehe too slow Pupuu! 😜💨',
+    'Nope! You cannot press that! 😂',
+    'Stop pretending Pupuu, u missed me! 🥺💖',
+    'Can\'t catch me! Tap the pink button! 🏃‍♂️💨',
+    'Nice try Bunny! Admit u missed Manika! 💕'
+  ];
+  var dodgeCount = 0;
+  var browserHiddenAt = 0;
+
+  function bindSplashAndPupuuWelcome() {
+    var splash = document.getElementById('appSplashScreen');
+    var missedBtn = document.getElementById('missedYouTooBtn');
+    var runawayBtn = document.getElementById('runawayDontCareBtn');
+
+    // Update time-of-day badge immediately
+    updatePupuuTimeBadge();
+
+    // Smooth splash screen transition -> opens Pupuu Greeting Card
+    setTimeout(function () {
+      if (splash) splash.classList.add('hidden');
+      openPupuuWelcomeModal();
+    }, 1250);
+
+    // Only "I missed u too Manika" can close the greeting!
+    missedBtn.addEventListener('click', function () {
+      CareDB.haptic();
+      document.getElementById('pupuuWelcomeModal').classList.remove('open');
+      resetRunawayButtonPosition();
+      syncPersonalizedText();
+      launchHeartConfetti(16);
+      showFloatingToast('🥺💖', 'I missed u even more, Pupuu!', 'Love u endlessly — Yours, Samare 💕');
+    });
+
+    // Make "I don't care" 100% UNPRESSABLE — runs away on touch, pointer, hover, focus, or click!
+    function blockAndRunAway(ev) {
+      if (ev) {
+        if (ev.cancelable) ev.preventDefault();
+        ev.stopPropagation();
+      }
+      var px = 0, py = 0;
+      if (ev && ev.touches && ev.touches.length > 0) {
+        px = ev.touches[0].clientX;
+        py = ev.touches[0].clientY;
+      } else if (ev && typeof ev.clientX === 'number') {
+        px = ev.clientX;
+        py = ev.clientY;
+      }
+      evadeDontCareButton(px, py);
+      return false;
+    }
+
+    runawayBtn.addEventListener('touchstart', blockAndRunAway, { passive: false });
+    runawayBtn.addEventListener('pointerdown', blockAndRunAway);
+    runawayBtn.addEventListener('mouseenter', blockAndRunAway);
+    runawayBtn.addEventListener('mouseover', blockAndRunAway);
+    runawayBtn.addEventListener('click', blockAndRunAway);
+    runawayBtn.addEventListener('focus', function () {
+      this.blur();
+      evadeDontCareButton(0, 0);
+    });
+
+    // Re-trigger when returning to app in browser preview as well
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        browserHiddenAt = Date.now();
+      } else if (!hasNativeSqlite && browserHiddenAt > 0 && (Date.now() - browserHiddenAt) >= 5000) {
+        openPupuuWelcomeModal();
+      }
+    });
+  }
+
+  function updatePupuuTimeBadge() {
+    var tod = getTimeOfDayGreeting();
+    var badge = document.getElementById('pupuuTodBadge');
+    if (badge) {
+      badge.textContent = tod.icon + ' ' + tod.text + '!';
+    }
+  }
+
+  function resetRunawayButtonPosition() {
+    dodgeCount = 0;
+    var btn = document.getElementById('runawayDontCareBtn');
+    var slot = document.getElementById('runawayHomeSlot');
+    var missedBtn = document.getElementById('missedYouTooBtn');
+    var sub = document.getElementById('pupuuTeaseSub');
+    if (btn) {
+      if (slot && btn.parentNode !== slot) {
+        slot.appendChild(btn);
+      }
+      btn.style.position = 'static';
+      btn.style.left = '';
+      btn.style.top = '';
+      btn.style.zIndex = '';
+      btn.textContent = '😒 I don\'t care';
+    }
+    if (missedBtn) {
+      missedBtn.style.transform = 'scale(1)';
+    }
+    if (sub) {
+      sub.textContent = '— Yours, Samare 💕';
+    }
+  }
+
+  function openPupuuWelcomeModal() {
+    syncPersonalizedText();
+    updatePupuuTimeBadge();
+    resetRunawayButtonPosition();
+    var modal = document.getElementById('pupuuWelcomeModal');
+    if (modal) modal.classList.add('open');
+  }
+
+  function evadeDontCareButton(pointerX, pointerY) {
+    CareDB.haptic();
+    var btn = document.getElementById('runawayDontCareBtn');
+    var missedBtn = document.getElementById('missedYouTooBtn');
+    var sub = document.getElementById('pupuuTeaseSub');
+    if (!btn) return;
+
+    var vw = Math.max(window.innerWidth || 360, 300);
+    var vh = Math.max(window.innerHeight || 640, 480);
+    var bw = btn.offsetWidth || 136;
+    var bh = btn.offsetHeight || 42;
+
+    var marginX = 20;
+    var marginTop = 36;
+    var marginBottom = 42;
+    var maxX = Math.max(marginX + 10, vw - bw - marginX);
+    var maxY = Math.max(marginTop + 10, vh - bh - marginBottom);
+
+    var safeRect = missedBtn ? missedBtn.getBoundingClientRect() : null;
+    var curRect = btn.getBoundingClientRect();
+
+    var bestX = marginX;
+    var bestY = marginTop;
+    var bestScore = -1;
+
+    for (var attempt = 0; attempt < 28; attempt++) {
+      var candX = marginX + Math.random() * (maxX - marginX);
+      var candY = marginTop + Math.random() * (maxY - marginTop);
+
+      // Never cover the "I missed u too Manika" button!
+      if (safeRect) {
+        var pad = 20;
+        var overlapsMissed =
+          (candX + bw > safeRect.left - pad) &&
+          (candX < safeRect.right + pad) &&
+          (candY + bh > safeRect.top - pad) &&
+          (candY < safeRect.bottom + pad);
+        if (overlapsMissed) continue;
+      }
+
+      var centerX = candX + bw / 2;
+      var centerY = candY + bh / 2;
+      var distFromFinger = Math.hypot(centerX - (pointerX || vw / 2), centerY - (pointerY || vh / 2));
+      var distFromPrev = Math.hypot(candX - curRect.left, candY - curRect.top);
+      var score = Math.min(distFromFinger, 220) + Math.min(distFromPrev, 180);
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = candX;
+        bestY = candY;
+      }
+    }
+
+    if (btn.parentNode !== document.body) {
+      document.body.appendChild(btn);
+    }
+    btn.style.position = 'fixed';
+    btn.style.zIndex = '230';
+    btn.style.left = Math.round(bestX) + 'px';
+    btn.style.top = Math.round(bestY) + 'px';
+
+    if (sub) {
+      sub.textContent = RUNAWAY_TEASES[dodgeCount % RUNAWAY_TEASES.length];
+    }
+    var btnLabels = ['😒 I don\'t care', '🏃‍♂️ Too slow!', '😜 Nope!', '🙈 Can\'t touch!', '😒 I don\'t care'];
+    btn.textContent = btnLabels[(dodgeCount + 1) % btnLabels.length];
+
+    dodgeCount++;
+    if (missedBtn) {
+      var grow = Math.min(1.07, 1 + dodgeCount * 0.015);
+      missedBtn.style.transform = 'scale(' + grow.toFixed(3) + ')';
+    }
+  }
+
+  // Native Android hook called whenever she re-opens the app from background!
+  window.__onAppReopened = function () {
+    var splash = document.getElementById('appSplashScreen');
+    if (splash) splash.classList.add('hidden');
+    openPupuuWelcomeModal();
+  };
+
   window.__handleBackPress = function () {
+    var pupuuModal = document.getElementById('pupuuWelcomeModal');
+    if (pupuuModal && pupuuModal.classList.contains('open')) {
+      CareDB.haptic();
+      var card = document.getElementById('pupuuWelcomeCard');
+      var sub = document.getElementById('pupuuTeaseSub');
+      if (sub) sub.textContent = 'Hehe no escaping! Tap "I missed u too Manika" 💖';
+      if (card) {
+        card.classList.remove('wiggle');
+        void card.offsetWidth;
+        card.classList.add('wiggle');
+      }
+      return true;
+    }
     var modals = ['limitModal', 'loveModal'];
     for (var i = 0; i < modals.length; i++) {
       var m = document.getElementById(modals[i]);

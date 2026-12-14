@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Sandi's Care 💖</title>
   <link rel="stylesheet" href="styles.css" />
@@ -14,6 +15,47 @@
   </div>
 
   <div id="confettiLayer" class="confetti-layer"></div>
+
+  <!-- ========================================== -->
+  <!-- ANIMATED SPLASH SCREEN                     -->
+  <!-- ========================================== -->
+  <div id="appSplashScreen" class="app-splash-screen">
+    <div></div>
+    <div class="splash-center-box">
+      <div class="splash-logo-orb">💖💧</div>
+      <h1 class="splash-app-title">Sandi's Care 💖</h1>
+      <p class="splash-tagline">Mom's Fluid &amp; Care Companion</p>
+      <div class="splash-loader-track">
+        <div class="splash-loader-fill"></div>
+      </div>
+    </div>
+    <div class="splash-stamp-box">
+      <div class="splash-stamp-label">Official Trade Stamp</div>
+      <div class="splash-stamp-author">✨ Designed by Denuka Jayasundara (AKA Yours, Samare) 💖</div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- EVERY-OPEN "I MISS U PUPUU" GREETING CARD  -->
+  <!-- ========================================== -->
+  <div id="pupuuWelcomeModal" class="pupuu-backdrop">
+    <div id="pupuuWelcomeCard" class="pupuu-card">
+      <div id="pupuuTodBadge" class="pupuu-tod-badge">🌙 Good Evening!</div>
+      <div style="font-size:42px; line-height:1.1; margin:2px 0;">🥺💖</div>
+      <h2 class="pupuu-miss-title">I miss u Pupuu!</h2>
+      <p id="pupuuTeaseSub" class="pupuu-tease-sub">— Yours, Samare 💕</p>
+
+      <button type="button" id="missedYouTooBtn" class="missed-too-btn">
+        💖 I missed u too Manika
+      </button>
+
+      <div id="runawayHomeSlot" class="runaway-home-slot">
+        <button type="button" id="runawayDontCareBtn" class="runaway-dont-care-btn" tabindex="-1">
+          😒 I don't care
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Fast, Non-Blocking Encouraging Toast Banner -->
   <div id="floatingToast" class="floating-toast">
@@ -608,10 +650,16 @@
         </div>
 
         <div id="lastBackupStatusLine" style="margin-top:9px; font-size:11px; color:var(--text-light); font-weight:700; text-align:center;">
-          SQLite Local Database Active & Protected 🛡️
+          SQLite Local Database Active &amp; Protected 🛡️
         </div>
       </div>
     </section>
+
+    <!-- Persistent Official Designer Trade Stamp -->
+    <footer class="trade-stamp-footer">
+      <div class="trade-stamp-line1">✨ Designed by Denuka Jayasundara 💖</div>
+      <div class="trade-stamp-line2">AKA Yours, Samare • Crafted with Love for Sandi</div>
+    </footer>
   </div>
 
   <!-- 5-Tab Bottom Bar -->
