@@ -79,6 +79,19 @@
       </div>
     </header>
 
+    <!-- Global Dismissible Beeper Banner (Appears on Any Screen While Reminder/Timer Beeper Rings!) -->
+    <div id="activeBeeperBanner" class="active-beeper-banner">
+      <div style="min-width:0; flex:1;">
+        <div style="font-size:10.5px; font-weight:800; text-transform:uppercase; opacity:0.92;">🔊 Beeper Ringing</div>
+        <div id="activeBeeperTitle" style="font-size:13.5px; font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          Mom Care Alert
+        </div>
+      </div>
+      <button type="button" id="dismissActiveBeeperBtn" class="beeper-dismiss-btn">
+        🔇 Dismiss
+      </button>
+    </div>
+
     <!-- Shared Date Navigator (Today / Past Days) -->
     <div class="date-nav-bar" id="sharedDateNav">
       <button class="date-step-btn" id="prevDayBtn" aria-label="Previous Day">◀</button>
@@ -375,19 +388,30 @@
     <!-- PAGE 3: REMINDERS & TIMERS (PUSH ALERTS!)  -->
     <!-- ========================================== -->
     <section id="page-alerts" class="page-section">
-      <!-- Push Notification Status & Test Button -->
+      <!-- Push Notification & Audible Beeper Status Strip -->
       <div class="notif-status-strip">
         <div class="notif-status-left">
           <span id="notifStatusDot">🟢</span>
-          <span id="notifStatusText">Push Notifications Active</span>
+          <span id="notifStatusText">Push &amp; Beeper Active</span>
         </div>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="mini-action-pill" id="enableNotifPermBtn" style="display:none;">Allow Alerts</button>
-          <button type="button" class="mini-action-pill" id="testPushNotifBtn">🔔 Test Alert</button>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" class="mini-action-pill" id="enableNotifPermBtn" style="display:none;">Allow</button>
+          <button type="button" class="mini-action-pill" id="testPushNotifBtn">🔊 Test Beeper</button>
         </div>
       </div>
 
-      <!-- Countdown Care Timers (Sends Push Notification When Done!) -->
+      <!-- Audible Beeper Sound Toggle Card -->
+      <div class="notif-status-strip" style="margin-top:-4px;">
+        <div>
+          <div style="font-size:12.3px; font-weight:800; color:var(--text-main);">🔊 Audible Notification Beeper</div>
+          <div style="font-size:10.8px; font-weight:600; color:var(--text-muted);">Beeps on reminders &amp; timers until dismissed</div>
+        </div>
+        <button type="button" id="beeperEnableSwitch" class="rem-switch on">
+          <span class="rem-switch-knob"></span>
+        </button>
+      </div>
+
+      <!-- Countdown Care Timers (Sends Push Notification + Dismissible Beeper When Done!) -->
       <div class="cute-card">
         <div class="card-header-row">
           <h2 class="card-title">⏱️ Quick Care Countdown Timer</h2>
@@ -398,7 +422,7 @@
           <input type="text" id="timerLabelInput" class="cute-input" value="Check Mom's Urine Output" maxlength="60" />
         </div>
 
-        <label style="display:block; font-size:10.8px; font-weight:700; color:var(--text-muted);">Tap to start instant timer (push alert on finish):</label>
+        <label style="display:block; font-size:10.8px; font-weight:700; color:var(--text-muted);">Tap to start timer (rings dismissible beeper on finish):</label>
         <div class="timer-preset-row">
           <button type="button" class="timer-quick-btn" data-mins="15">15m</button>
           <button type="button" class="timer-quick-btn" data-mins="30">30m</button>
@@ -419,22 +443,40 @@
       <!-- Scheduled Repeating Care Reminders -->
       <div class="cute-card">
         <div class="card-header-row">
-          <h2 class="card-title">⏰ Daily & Interval Reminders</h2>
+          <h2 class="card-title" id="remFormCardTitle">⏰ Daily &amp; Interval Reminders</h2>
+          <button type="button" class="mini-action-pill" id="cancelRemEditBtn" style="display:none;">✖ Cancel Edit</button>
         </div>
 
-        <!-- 1-Tap Quick Templates -->
-        <div class="cute-field-wrap" style="margin-bottom:8px;">
-          <label>⚡ 1-Tap Quick Reminder Presets</label>
-          <div class="subtype-scroll" style="margin-bottom:4px;">
-            <button type="button" class="subtype-pill quick-rem-tpl" data-title="Morning Water & Meds" data-cat="MEDS" data-mode="DAILY" data-hr="8" data-min="0">+ 8:00 AM Meds & Water</button>
-            <button type="button" class="subtype-pill quick-rem-tpl" data-title="Midday Urine Output Check" data-cat="URINE" data-mode="DAILY" data-hr="13" data-min="0">+ 1:00 PM Urine Check</button>
-            <button type="button" class="subtype-pill quick-rem-tpl" data-title="Evening Fluid Summary Check" data-cat="CHECK" data-mode="DAILY" data-hr="19" data-min="30">+ 7:30 PM Evening Check</button>
-            <button type="button" class="subtype-pill quick-rem-tpl" data-title="2-Hour Hydration & Comfort Check" data-cat="WATER" data-mode="INTERVAL" data-int="120">+ Every 2 Hours</button>
+        <!-- Dedicated Quick "Every 2 Hours" Reminder with "Starting From Time"! -->
+        <div class="quick-2hr-box">
+          <div style="font-size:12.3px; font-weight:800; color:var(--text-main);">
+            🔁 Every 2 Hours Fluid Check — Set Starting From Time
+          </div>
+          <div class="quick-2hr-row">
+            <div style="flex:1;">
+              <input type="time" id="quick2HrStartTimeInput" class="cute-input" value="08:00" aria-label="Every 2 hours starting from time" />
+            </div>
+            <button type="button" class="primary-save-btn" id="addQuick2HrBtn" style="width:auto; margin-top:0; padding:10px 14px; font-size:12.5px;">
+              + Set 2-Hr Alert
+            </button>
+          </div>
+          <div id="quick2HrScheduleHint" class="schedule-preview-hint">
+            🕒 Starting from 8:00 AM → alerts at 8:00 AM, 10:00 AM, 12:00 PM, 2:00 PM...
           </div>
         </div>
 
-        <!-- Custom Reminder Creator -->
-        <div style="background:var(--card-alt-bg); border:1.5px solid var(--subtle-border); border-radius:16px; padding:11px; margin-bottom:12px;">
+        <!-- 1-Tap Quick Daily Templates -->
+        <div class="cute-field-wrap" style="margin-bottom:8px;">
+          <label>⚡ 1-Tap Daily Presets</label>
+          <div class="subtype-scroll" style="margin-bottom:4px;">
+            <button type="button" class="subtype-pill quick-rem-tpl" data-title="Morning Water & Meds" data-cat="MEDS" data-mode="DAILY" data-hr="8" data-min="0">+ 8:00 AM Meds &amp; Water</button>
+            <button type="button" class="subtype-pill quick-rem-tpl" data-title="Midday Urine Output Check" data-cat="URINE" data-mode="DAILY" data-hr="13" data-min="0">+ 1:00 PM Urine Check</button>
+            <button type="button" class="subtype-pill quick-rem-tpl" data-title="Evening Fluid Summary Check" data-cat="CHECK" data-mode="DAILY" data-hr="19" data-min="30">+ 7:30 PM Evening Check</button>
+          </div>
+        </div>
+
+        <!-- Custom Reminder Creator / Editor -->
+        <div id="customReminderFormBox" style="background:var(--card-alt-bg); border:1.5px solid var(--subtle-border); border-radius:16px; padding:11px; margin-bottom:12px;">
           <div class="cute-field-wrap" style="margin-bottom:8px;">
             <label for="remTitleInput">Reminder Label</label>
             <input type="text" id="remTitleInput" class="cute-input" placeholder="e.g., Afternoon Water Sip for Mom" maxlength="60" />
@@ -453,23 +495,34 @@
           </div>
 
           <div id="remDailyTimeBox" class="cute-field-wrap">
-            <label for="remTimeInput">Pick Time of Day</label>
+            <label for="remTimeInput">Pick Daily Alert Time</label>
             <input type="time" id="remTimeInput" class="cute-input" value="09:00" />
           </div>
 
-          <div id="remIntervalBox" class="cute-field-wrap" style="display:none;">
-            <label for="remIntervalSelect">Repeat Interval</label>
-            <select id="remIntervalSelect" class="cute-input">
-              <option value="60">Every 1 Hour</option>
-              <option value="120" selected>Every 2 Hours</option>
-              <option value="180">Every 3 Hours</option>
-              <option value="240">Every 4 Hours</option>
-              <option value="360">Every 6 Hours</option>
-            </select>
+          <div id="remIntervalBox" style="display:none;">
+            <div class="time-inputs-grid" style="margin-top:0;">
+              <div class="cute-field-wrap">
+                <label for="remIntervalSelect">Repeat Every</label>
+                <select id="remIntervalSelect" class="cute-input">
+                  <option value="60">Every 1 Hour</option>
+                  <option value="120" selected>Every 2 Hours</option>
+                  <option value="180">Every 3 Hours</option>
+                  <option value="240">Every 4 Hours</option>
+                  <option value="360">Every 6 Hours</option>
+                </select>
+              </div>
+              <div class="cute-field-wrap">
+                <label for="remIntervalStartTimeInput">Starting From Time</label>
+                <input type="time" id="remIntervalStartTimeInput" class="cute-input" value="08:00" />
+              </div>
+            </div>
+            <div id="customIntervalScheduleHint" class="schedule-preview-hint">
+              🕒 Starting from 8:00 AM → repeats every 2 hours
+            </div>
           </div>
 
           <button type="button" class="primary-save-btn" id="addReminderBtn" style="margin-top:10px; padding:11px;">
-            🔔 Save Push Reminder
+            <span id="addReminderBtnLabel">🔔 Save Push Reminder</span>
           </button>
         </div>
 

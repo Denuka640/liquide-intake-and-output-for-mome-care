@@ -1526,6 +1526,72 @@ body.dark-mode .ambient-blob {
 }
 
 /* ========================================================================= */
+/* DISMISSIBLE ACTIVE BEEPER BANNER & QUICK 2-HOUR START-TIME BOX            */
+/* ========================================================================= */
+.active-beeper-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: linear-gradient(135deg, #F43F5E, #FF4D8D);
+  color: #FFFFFF;
+  border-radius: 18px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 10px 26px rgba(244, 63, 94, 0.36);
+  animation: beeperPulse 1.1s ease-in-out infinite;
+}
+
+.active-beeper-banner.ringing {
+  display: flex;
+}
+
+@keyframes beeperPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.015); }
+}
+
+.beeper-dismiss-btn {
+  border: none;
+  background: #FFFFFF;
+  color: #BE123C;
+  font-size: 12.5px;
+  font-weight: 900;
+  padding: 9px 13px;
+  border-radius: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+
+.beeper-dismiss-btn:active {
+  transform: scale(0.94);
+}
+
+.quick-2hr-box {
+  background: linear-gradient(135deg, var(--water-soft), var(--pink-blush));
+  border: 1.5px solid var(--pink-pastel);
+  border-radius: 16px;
+  padding: 11px 12px;
+  margin-bottom: 11px;
+}
+
+.quick-2hr-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.schedule-preview-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--water-deep);
+  line-height: 1.35;
+}
+
+/* ========================================================================= */
 /* DESIGNER TRADE STAMP FOOTER                                               */
 /* ========================================================================= */
 .trade-stamp-footer {
