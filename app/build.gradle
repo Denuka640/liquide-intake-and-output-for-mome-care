@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.forher.sandimomcare'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.forher.sandimomcare"
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+
+dependencies {
+    // Pure Android SDK (SQLiteOpenHelper + Hardware-Accelerated WebView + Native File/Share Intents)
+    // Zero external Maven dependencies required for rock-solid offline & Android Studio builds.
+}
