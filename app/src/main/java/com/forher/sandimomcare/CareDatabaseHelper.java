@@ -15,13 +15,14 @@ import java.util.Calendar;
 public class CareDatabaseHelper extends SQLiteOpenHelper {
 
     public static final String DATABASE_NAME = "sandi_mom_care.db";
-    public static final int DATABASE_VERSION = 3;
+    public static final int DATABASE_VERSION = 4;
 
     public static final String TABLE_LOGS = "fluid_logs";
     public static final String TABLE_SETTINGS = "app_settings";
     public static final String TABLE_BACKUPS = "backup_history";
     public static final String TABLE_REMINDERS = "care_reminders";
     public static final String TABLE_TIMERS = "care_timers";
+    public static final String TABLE_DOCTOR_NOTES = "doctor_notes";
 
     public CareDatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -66,6 +67,7 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
         );
 
         createReminderAndTimerTables(db);
+        createDoctorNotesTable(db);
         seedDefaultSettings(db);
     }
 
@@ -93,6 +95,21 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
             "target_at INTEGER NOT NULL, " +
             "status TEXT NOT NULL DEFAULT 'RUNNING', " +
             "created_at INTEGER NOT NULL" +
+            ")"
+        );
+    }
+
+    private void createDoctorNotesTable(SQLiteDatabase db) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS " + TABLE_DOCTOR_NOTES + " (" +
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "title TEXT NOT NULL DEFAULT '', " +
+            "note_text TEXT NOT NULL, " +
+            "ref_date TEXT NOT NULL, " +
+            "ref_time TEXT NOT NULL DEFAULT '', " +
+            "is_pinned INTEGER NOT NULL DEFAULT 0, " +
+            "created_at INTEGER NOT NULL, " +
+            "updated_at INTEGER NOT NULL" +
             ")"
         );
     }
@@ -129,6 +146,9 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
         if (oldVersion < 3) {
             createReminderAndTimerTables(db);
             insertDefaultSetting(db, "beeper_enabled", "true");
+        }
+        if (oldVersion < 4) {
+            createDoctorNotesTable(db);
         }
     }
 
@@ -785,6 +805,78 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
         return arr;
     }
 
+    // =========================================================================
+    // DOCTOR'S NOTES (GLOBAL — NOT BOUND TO DATE, DATE STORED AS REFERENCE)
+    // =========================================================================
+    public synchronized long addDoctorNote(String title, String noteText, String refDate, String refTime, boolean isPinned) {
+        if (noteText == null || noteText.trim().isEmpty()) return -1L;
+        SQLiteDatabase db = getWritableDatabase();
+        long now = System.currentTimeMillis();
+        ContentValues cv = new ContentValues();
+        cv.put("title", title != null ? title.trim() : "");
+        cv.put("note_text", noteText.trim());
+        cv.put("ref_date", refDate != null ? refDate.trim() : "");
+        cv.put("ref_time", refTime != null ? refTime.trim() : "");
+        cv.put("is_pinned", isPinned ? 1 : 0);
+        cv.put("created_at", now);
+        cv.put("updated_at", now);
+        return db.insert(TABLE_DOCTOR_NOTES, null, cv);
+    }
+
+    public synchronized boolean updateDoctorNote(long id, String title, String noteText, String refDate, String refTime, boolean isPinned) {
+        if (noteText == null || noteText.trim().isEmpty()) return false;
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("title", title != null ? title.trim() : "");
+        cv.put("note_text", noteText.trim());
+        cv.put("ref_date", refDate != null ? refDate.trim() : "");
+        cv.put("ref_time", refTime != null ? refTime.trim() : "");
+        cv.put("is_pinned", isPinned ? 1 : 0);
+        cv.put("updated_at", System.currentTimeMillis());
+        return db.update(TABLE_DOCTOR_NOTES, cv, "id = ?", new String[]{String.valueOf(id)}) > 0;
+    }
+
+    public synchronized boolean togglePinDoctorNote(long id, boolean isPinned) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("is_pinned", isPinned ? 1 : 0);
+        cv.put("updated_at", System.currentTimeMillis());
+        return db.update(TABLE_DOCTOR_NOTES, cv, "id = ?", new String[]{String.valueOf(id)}) > 0;
+    }
+
+    public synchronized boolean deleteDoctorNote(long id) {
+        SQLiteDatabase db = getWritableDatabase();
+        return db.delete(TABLE_DOCTOR_NOTES, "id = ?", new String[]{String.valueOf(id)}) > 0;
+    }
+
+    public synchronized JSONArray getAllDoctorNotesJson() throws JSONException {
+        SQLiteDatabase db = getReadableDatabase();
+        JSONArray arr = new JSONArray();
+        Cursor c = db.query(
+            TABLE_DOCTOR_NOTES,
+            new String[]{"id", "title", "note_text", "ref_date", "ref_time", "is_pinned", "created_at", "updated_at"},
+            null, null, null, null,
+            "is_pinned DESC, updated_at DESC, id DESC"
+        );
+        try {
+            while (c.moveToNext()) {
+                JSONObject o = new JSONObject();
+                o.put("id", c.getLong(0));
+                o.put("title", c.getString(1));
+                o.put("noteText", c.getString(2));
+                o.put("refDate", c.getString(3));
+                o.put("refTime", c.getString(4));
+                o.put("isPinned", c.getInt(5) == 1);
+                o.put("createdAt", c.getLong(6));
+                o.put("updatedAt", c.getLong(7));
+                arr.put(o);
+            }
+        } finally {
+            c.close();
+        }
+        return arr;
+    }
+
     public synchronized String exportFullDatabaseJson() throws JSONException {
         SQLiteDatabase db = getReadableDatabase();
         JSONObject root = new JSONObject();
@@ -793,6 +885,7 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
         root.put("exportedAt", System.currentTimeMillis());
         root.put("settings", getAllSettingsJson());
         root.put("reminders", getAllRemindersJson());
+        root.put("doctorNotes", getAllDoctorNotesJson());
 
         JSONArray logs = new JSONArray();
         Cursor c = db.query(
@@ -875,6 +968,27 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
                     cv.put("updated_at", System.currentTimeMillis());
                     db.insert(TABLE_LOGS, null, cv);
                     importedCount++;
+                }
+            }
+
+            JSONArray docNotes = root.optJSONArray("doctorNotes");
+            if (docNotes != null) {
+                if (replaceExisting) {
+                    db.delete(TABLE_DOCTOR_NOTES, null, null);
+                }
+                for (int j = 0; j < docNotes.length(); j++) {
+                    JSONObject dn = docNotes.getJSONObject(j);
+                    String nText = dn.optString("noteText", "").trim();
+                    if (nText.isEmpty()) continue;
+                    ContentValues dcv = new ContentValues();
+                    dcv.put("title", dn.optString("title", ""));
+                    dcv.put("note_text", nText);
+                    dcv.put("ref_date", dn.optString("refDate", ""));
+                    dcv.put("ref_time", dn.optString("refTime", ""));
+                    dcv.put("is_pinned", dn.optBoolean("isPinned", false) ? 1 : 0);
+                    dcv.put("created_at", dn.optLong("createdAt", System.currentTimeMillis()));
+                    dcv.put("updated_at", dn.optLong("updatedAt", System.currentTimeMillis()));
+                    db.insert(TABLE_DOCTOR_NOTES, null, dcv);
                 }
             }
 

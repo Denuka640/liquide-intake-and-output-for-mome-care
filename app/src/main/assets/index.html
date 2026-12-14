@@ -92,6 +92,23 @@
       </button>
     </div>
 
+    <!-- Top Title Bar Doctor's Note Bar (Global, Not Bound to Any Date — Date Shown as Reference) -->
+    <div id="topDoctorNoteBar" class="top-doctor-bar" role="button" tabindex="0">
+      <div class="top-doctor-bar-left">
+        <div class="top-doctor-bar-icon">🩺</div>
+        <div class="top-doctor-bar-content">
+          <div class="top-doctor-bar-label">
+            <span>Doctor's Note</span>
+            <span id="topDocBarRefBadge"></span>
+          </div>
+          <div id="topDocBarPreview" class="top-doctor-bar-preview">
+            Tap to add or view doctor's instructions for Mom
+          </div>
+        </div>
+      </div>
+      <span id="topDocBarCountPill" class="top-doctor-bar-cta">+ Note</span>
+    </div>
+
     <!-- Shared Date Navigator (Today / Past Days) -->
     <div class="date-nav-bar" id="sharedDateNav">
       <button class="date-step-btn" id="prevDayBtn" aria-label="Previous Day">◀</button>
@@ -301,72 +318,118 @@
           🥰 <span id="liveWhisperText">Doing so well, Chooty Manika! Pick an amount below — proud of my good girl! 💖</span>
         </div>
 
-        <!-- Switch Between Water Intake & Urine Output -->
+        <!-- Switch Between Water Intake, Urine Output, & Doctor's Note -->
         <div class="type-switch-pills">
-          <button type="button" id="switchWaterBtn" class="type-switch-btn active-water">💧 Water Intake</button>
-          <button type="button" id="switchUrineBtn" class="type-switch-btn">🌼 Urine Output</button>
+          <button type="button" id="switchWaterBtn" class="type-switch-btn active-water">💧 Water</button>
+          <button type="button" id="switchUrineBtn" class="type-switch-btn">🌼 Urine</button>
+          <button type="button" id="switchDoctorBtn" class="type-switch-btn">🩺 Dr. Note</button>
         </div>
 
-        <!-- Amount Input + Slider + Live Limit Preview -->
-        <div class="amount-display-hero">
-          <div class="amount-input-row">
-            <button type="button" class="step-circle-btn" id="minusMlBtn">−25</button>
-            <div>
-              <input type="number" id="amountMlInput" class="big-ml-input" value="200" min="5" max="3000" inputmode="numeric" />
-              <span class="ml-unit-badge">ml</span>
+        <!-- WATER & URINE FLUID LOGGING PANEL -->
+        <div id="fluidRecordPanel">
+          <!-- Amount Input + Slider + Live Limit Preview -->
+          <div class="amount-display-hero">
+            <div class="amount-input-row">
+              <button type="button" class="step-circle-btn" id="minusMlBtn">−25</button>
+              <div>
+                <input type="number" id="amountMlInput" class="big-ml-input" value="200" min="5" max="3000" inputmode="numeric" />
+                <span class="ml-unit-badge">ml</span>
+              </div>
+              <button type="button" class="step-circle-btn" id="plusMlBtn">+25</button>
             </div>
-            <button type="button" class="step-circle-btn" id="plusMlBtn">+25</button>
+            <input type="range" id="amountSlider" class="amount-slider" min="10" max="800" step="10" value="200" />
+            <div class="limit-preview-line" id="liveLimitPreview">
+              💧 After this entry: 200 / 1,500 ml daily limit
+            </div>
           </div>
-          <input type="range" id="amountSlider" class="amount-slider" min="10" max="800" step="10" value="200" />
-          <div class="limit-preview-line" id="liveLimitPreview">
-            💧 After this entry: 200 / 1,500 ml daily limit
+
+          <!-- Quick Presets -->
+          <div id="presetChipsContainer" class="preset-grid"></div>
+
+          <!-- Log Time Box: Default = Current Time, Easily Changeable -->
+          <div class="time-selector-card">
+            <div class="time-top-row">
+              <span class="time-label-left">🕒 Log Time</span>
+              <span id="timeModeBadge" class="time-mode-badge">Default: Current Time</span>
+            </div>
+            <div class="time-quick-row">
+              <button type="button" class="time-quick-pill active" data-offset="now">✨ Now</button>
+              <button type="button" class="time-quick-pill" data-offset="-15">15m ago</button>
+              <button type="button" class="time-quick-pill" data-offset="-30">30m ago</button>
+              <button type="button" class="time-quick-pill" data-offset="-60">1h ago</button>
+              <button type="button" class="time-quick-pill" data-offset="custom">✏️ Custom</button>
+            </div>
+            <div class="time-inputs-grid">
+              <div class="cute-field-wrap">
+                <label for="logTimeInput">Time</label>
+                <input type="time" id="logTimeInput" class="cute-input" />
+              </div>
+              <div class="cute-field-wrap">
+                <label for="logDateInput">Date</label>
+                <input type="date" id="logDateInput" class="cute-input" />
+              </div>
+            </div>
           </div>
+
+          <!-- Optional Detail Chips -->
+          <div class="cute-field-wrap" style="margin-bottom:5px;">
+            <label id="subtypeGroupLabel">🌸 Drink Type (Optional)</label>
+          </div>
+          <div id="subtypeChipsContainer" class="subtype-scroll"></div>
+
+          <!-- Optional Short Note -->
+          <div class="cute-field-wrap">
+            <label for="logNoteInput">📝 Care / Medical Note (Optional)</label>
+            <input type="text" id="logNoteInput" class="cute-input" placeholder="e.g., With morning medicine, comfortable..." maxlength="120" />
+          </div>
+
+          <button type="button" class="primary-save-btn" id="saveFluidLogBtn">
+            <span>💖</span>
+            <span id="saveFluidBtnLabel">Save Water Intake</span>
+          </button>
         </div>
 
-        <!-- Quick Presets -->
-        <div id="presetChipsContainer" class="preset-grid"></div>
+        <!-- DOCTOR'S NOTE RECORDING PANEL (GLOBAL — NOT BOUND TO DATE, DATE IS REFERENCE ONLY) -->
+        <div id="doctorNoteRecordPanel" style="display:none;">
+          <div class="cute-field-wrap" style="margin-bottom:8px;">
+            <label for="docNoteTitleInput">🩺 Doctor / Topic (Optional)</label>
+            <input type="text" id="docNoteTitleInput" class="cute-input" placeholder="e.g., Dr. Silva — Fluid Limit / Lasix Dose" maxlength="80" />
+          </div>
 
-        <!-- Log Time Box: Default = Current Time, Easily Changeable -->
-        <div class="time-selector-card">
-          <div class="time-top-row">
-            <span class="time-label-left">🕒 Log Time</span>
-            <span id="timeModeBadge" class="time-mode-badge">Default: Current Time</span>
+          <div class="cute-field-wrap" style="margin-bottom:8px;">
+            <label for="docNoteTextInput">📋 Doctor's Instructions &amp; Notes</label>
+            <textarea id="docNoteTextInput" class="cute-input" rows="3" placeholder="Write doctor's advice, medication changes, or fluid instructions here..." maxlength="800"></textarea>
           </div>
-          <div class="time-quick-row">
-            <button type="button" class="time-quick-pill active" data-offset="now">✨ Now</button>
-            <button type="button" class="time-quick-pill" data-offset="-15">15m ago</button>
-            <button type="button" class="time-quick-pill" data-offset="-30">30m ago</button>
-            <button type="button" class="time-quick-pill" data-offset="-60">1h ago</button>
-            <button type="button" class="time-quick-pill" data-offset="custom">✏️ Custom</button>
-          </div>
-          <div class="time-inputs-grid">
+
+          <div class="time-inputs-grid" style="margin-top:0; margin-bottom:10px;">
             <div class="cute-field-wrap">
-              <label for="logTimeInput">Time</label>
-              <input type="time" id="logTimeInput" class="cute-input" />
+              <label for="docNoteRefDateInput">📅 Reference Date (Saved for reference only)</label>
+              <input type="date" id="docNoteRefDateInput" class="cute-input" />
             </div>
             <div class="cute-field-wrap">
-              <label for="logDateInput">Date</label>
-              <input type="date" id="logDateInput" class="cute-input" />
+              <label>📌 Pin to Top Title Bar</label>
+              <button type="button" id="docNotePinToggleBtn" class="mode-pill active" style="width:100%; padding:8.5px 10px;">
+                📌 Pinned at Top
+              </button>
             </div>
           </div>
-        </div>
 
-        <!-- Optional Detail Chips -->
-        <div class="cute-field-wrap" style="margin-bottom:5px;">
-          <label id="subtypeGroupLabel">🌸 Drink Type (Optional)</label>
-        </div>
-        <div id="subtypeChipsContainer" class="subtype-scroll"></div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="primary-save-btn" id="saveDoctorNoteBtn" style="margin-top:0; flex:1;">
+              <span>🩺</span>
+              <span id="saveDoctorNoteBtnLabel">Save Doctor's Note</span>
+            </button>
+            <button type="button" class="soft-btn" id="cancelDocNoteEditBtn" style="display:none;">✖ Cancel</button>
+          </div>
 
-        <!-- Optional Short Note -->
-        <div class="cute-field-wrap">
-          <label for="logNoteInput">📝 Care / Medical Note (Optional)</label>
-          <input type="text" id="logNoteInput" class="cute-input" placeholder="e.g., With morning medicine, comfortable..." maxlength="120" />
+          <div style="margin-top:15px; border-top:1px solid var(--subtle-border); padding-top:12px;">
+            <div class="card-header-row" style="margin-bottom:8px;">
+              <h3 class="card-title" style="font-size:13.8px;">📂 Saved Doctor's Notes (<span id="docNotesListCount">0</span>)</h3>
+              <span style="font-size:10.5px; font-weight:700; color:var(--med-accent);">Always visible • All dates</span>
+            </div>
+            <div id="doctorNotesListContainer"></div>
+          </div>
         </div>
-
-        <button type="button" class="primary-save-btn" id="saveFluidLogBtn">
-          <span>💖</span>
-          <span id="saveFluidBtnLabel">Save Water Intake</span>
-        </button>
       </div>
 
       <!-- Contextual Medical Note on Record Page -->

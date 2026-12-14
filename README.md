@@ -25,9 +25,9 @@
   - **Cumulative Water vs. Max Limit Curve** (highlighting any exceeded zone).
   - **Time-of-Day Grouped Bar Chart** (`Early`, `Morning`, `Midday`, `Afternoon`, `Evening`, `Night`) comparing Water Input vs. Urine Output.
   - **7-Day Care Trend Chart**, full recorded-days history, and one-tap **Share Daily Report** for doctors or family.
-- **🔔 Push Notification Reminders & Countdown Timers:**
-  - Real Android heads-up push notifications (`IMPORTANCE_HIGH`) powered by `AlarmManager` and `BroadcastReceiver` (`BOOT_COMPLETED` resilient).
-  - Quick countdown timers (`15m`, `30m`, `45m`, `1h`, `2h`, or custom minutes) + repeating **Daily** or **Interval** reminders.
+- **🔔 Push Notification Reminders, Dismissible Beepers & Countdown Timers:**
+  - Real Android heads-up push notifications (`IMPORTANCE_HIGH`) with an audible repeating **Notification Beeper + Vibration** that can be silenced anytime via the **`🔇 Dismiss Beeper`** action button on the notification, swiping the notification away, or tapping **`🔇 Dismiss`** on the in-app alert bar.
+  - Quick countdown timers (`15m`, `30m`, `45m`, `1h`, `2h`, or custom minutes) + repeating **Daily** or **Interval** reminders (including **Every 2 Hours with a customizable *"Starting From Time"*** and full schedule editing).
 - **🩺 Rotating Medical & Caregiver Tips:** Practical fluid-balance, pacing, hidden-fluid, and urine-shade tips rotating cleanly across tabs.
 - **☀️ Light Mode & 🌙 Velvet Dark Mode:** Instant header toggle syncing both the UI and native Android status/navigation bars (with zero notification bar overlap on Android 7–15+), paired with *Sakura*, *Berry*, and *Lavender* accents.
 - **🛡️ Secure Offline SQLite + Cloud Backup Architecture:**

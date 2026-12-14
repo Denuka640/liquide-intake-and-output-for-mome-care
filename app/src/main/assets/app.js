@@ -82,6 +82,116 @@
       .replace(/'/g, '&#39;');
   }
 
+  function computeNextTriggerJs(scheduleType, hourOfDay, minuteOfHour, intervalMinutes, nowMs) {
+    var now = typeof nowMs === 'number' ? nowMs : Date.now();
+    var safeHour = Math.max(0, Math.min(23, parseInt(hourOfDay, 10) || 0));
+    var safeMin = Math.max(0, Math.min(59, parseInt(minuteOfHour, 10) || 0));
+
+    var anchor = new Date(now);
+    anchor.setHours(safeHour, safeMin, 0, 0);
+    var anchorMs = anchor.getTime();
+
+    if (String(scheduleType).toUpperCase() === 'INTERVAL') {
+      var intervalMs = Math.max(5, parseInt(intervalMinutes, 10) || 120) * 60000;
+      if (anchorMs > now + 2000) {
+        return anchorMs;
+      }
+      var elapsed = (now + 2000) - anchorMs;
+      var steps = Math.floor(elapsed / intervalMs) + 1;
+      return anchorMs + steps * intervalMs;
+    }
+
+    if (anchorMs <= now + 2000) {
+      var tomorrow = new Date(anchorMs);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      return tomorrow.getTime();
+    }
+    return anchorMs;
+  }
+
+  function formatSchedulePreviewChain(startTimeStr, intervalMins) {
+    var parts = (startTimeStr || '08:00').split(':');
+    var sh = parseInt(parts[0], 10);
+    var sm = parseInt(parts[1], 10);
+    if (isNaN(sh)) sh = 8;
+    if (isNaN(sm)) sm = 0;
+    var stepMins = Math.max(5, parseInt(intervalMins, 10) || 120);
+
+    var samples = [];
+    var baseMins = sh * 60 + sm;
+    for (var i = 0; i < 4; i++) {
+      var tot = (baseMins + i * stepMins) % (24 * 60);
+      var hh = Math.floor(tot / 60);
+      var mm = tot % 60;
+      samples.push(format12Hour(pad2(hh) + ':' + pad2(mm)));
+    }
+    return '🕒 Starting from ' + samples[0] + ' → alerts at ' + samples.join(', ') + '...';
+  }
+
+  function formatNextTriggerShort(epochMs) {
+    if (!epochMs || epochMs <= 0) return '';
+    var d = new Date(epochMs);
+    if (isNaN(d.getTime())) return '';
+    var todayK = toLocalDateKey(new Date());
+    var targetK = toLocalDateKey(d);
+    var tStr = format12Hour(toLocalTimeLabel(d));
+    return (todayK === targetK ? 'Today ' : 'Next day ') + tStr;
+  }
+
+  // WebAudio fallback beeper for browser preview & testing
+  var BrowserWebBeeper = (function () {
+    var timerId = null;
+    var active = false;
+    var activeTitle = '';
+
+    function playChime() {
+      try {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        var ctx = new Ctx();
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.3);
+        setTimeout(function () { try { ctx.close(); } catch (e) {} }, 400);
+      } catch (e) {}
+    }
+
+    return {
+      start: function (title, enabled) {
+        this.stop();
+        if (enabled === false) return;
+        active = true;
+        activeTitle = title || 'Mom Care Alert';
+        playChime();
+        timerId = setInterval(playChime, 2200);
+        if (window.__onNativeBeeperState) {
+          window.__onNativeBeeperState({ beeping: true, title: activeTitle });
+        }
+      },
+      stop: function () {
+        var was = active;
+        active = false;
+        activeTitle = '';
+        if (timerId) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+        if (was && window.__onNativeBeeperState) {
+          window.__onNativeBeeperState({ beeping: false, title: '' });
+        }
+      },
+      isBeeping: function () { return active; },
+      getTitle: function () { return activeTitle; }
+    };
+  })();
+
   function formatNum(n) {
     return Number(n || 0).toLocaleString();
   }
@@ -96,6 +206,7 @@
     var KEY_SETTINGS = 'sandi_care_sqlite_mirror_settings_v2';
     var KEY_REMINDERS = 'sandi_care_sqlite_mirror_rems_v2';
     var KEY_TIMERS = 'sandi_care_sqlite_mirror_timers_v2';
+    var KEY_DOC_NOTES = 'sandi_care_sqlite_mirror_doc_notes_v1';
 
     function loadSettings() {
       var defaults = {
@@ -105,6 +216,7 @@
         max_water_limit_ml: '1500',
         theme_style: 'sakura_rose',
         dark_mode: 'false',
+        beeper_enabled: 'true',
         custom_love_note: 'Chooty Manika, watching how gently and patiently you care for Mom fills my heart with pride. Even on tiring days, remember you are my strongest good girl, my baby, my some, my cute bunny—and I love you endlessly! 💖',
         cloud_provider: 'google_drive_pending',
         cloud_auto_sync: 'false',
@@ -169,6 +281,22 @@
 
     function persistTimers(list) {
       try { localStorage.setItem(KEY_TIMERS, JSON.stringify(list)); } catch (e) {}
+    }
+
+    function loadDocNotes() {
+      try {
+        var raw = localStorage.getItem(KEY_DOC_NOTES);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return [];
+    }
+
+    function persistDocNotes(list) {
+      list.sort(function (a, b) {
+        if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+      });
+      try { localStorage.setItem(KEY_DOC_NOTES, JSON.stringify(list)); } catch (e) {}
     }
 
     function summarizeDate(dateKey) {
@@ -295,14 +423,24 @@
       },
       getRemindersAndTimers: function () {
         var now = Date.now();
+        var s = loadSettings();
         var activeTimers = loadTimers().filter(function (t) { return t.targetAt > now; });
         persistTimers(activeTimers);
-        return { ok: true, notifGranted: true, reminders: loadReminders(), timers: activeTimers };
+        return {
+          ok: true,
+          notifGranted: true,
+          beeperEnabled: String(s.beeper_enabled) !== 'false',
+          beeping: BrowserWebBeeper.isBeeping(),
+          activeAlertTitle: BrowserWebBeeper.getTitle(),
+          reminders: loadReminders(),
+          timers: activeTimers
+        };
       },
       addReminder: function (title, category, scheduleType, hr, min, intervalMins) {
         var list = loadReminders();
+        var nextAt = computeNextTriggerJs(scheduleType, hr, min, intervalMins);
         list.push({
-          id: Date.now(),
+          id: Date.now() + Math.floor(Math.random() * 1000),
           title: title,
           category: category,
           scheduleType: scheduleType,
@@ -310,14 +448,38 @@
           minuteOfHour: min,
           intervalMinutes: intervalMins,
           enabled: true,
-          nextTriggerAt: Date.now() + 3600000
+          nextTriggerAt: nextAt
         });
+        persistReminders(list);
+        return { ok: true, reminders: list };
+      },
+      updateReminder: function (id, title, category, scheduleType, hr, min, intervalMins) {
+        var list = loadReminders();
+        var nextAt = computeNextTriggerJs(scheduleType, hr, min, intervalMins);
+        for (var i = 0; i < list.length; i++) {
+          if (Number(list[i].id) === Number(id)) {
+            list[i].title = title;
+            list[i].category = category;
+            list[i].scheduleType = scheduleType;
+            list[i].hourOfDay = hr;
+            list[i].minuteOfHour = min;
+            list[i].intervalMinutes = intervalMins;
+            list[i].enabled = true;
+            list[i].nextTriggerAt = nextAt;
+            break;
+          }
+        }
         persistReminders(list);
         return { ok: true, reminders: list };
       },
       toggleReminder: function (id, enabled) {
         var list = loadReminders();
-        list.forEach(function (r) { if (Number(r.id) === Number(id)) r.enabled = enabled; });
+        list.forEach(function (r) {
+          if (Number(r.id) === Number(id)) {
+            r.enabled = enabled;
+            r.nextTriggerAt = enabled ? computeNextTriggerJs(r.scheduleType, r.hourOfDay, r.minuteOfHour, r.intervalMinutes) : 0;
+          }
+        });
         persistReminders(list);
         return { ok: true, reminders: list };
       },
@@ -343,13 +505,66 @@
         persistTimers(list);
         return { ok: true, timers: list };
       },
+      getDoctorNotes: function () {
+        return { ok: true, notes: loadDocNotes() };
+      },
+      addDoctorNote: function (title, noteText, refDate, refTime, isPinned) {
+        var list = loadDocNotes();
+        var now = Date.now();
+        list.push({
+          id: now + Math.floor(Math.random() * 1000),
+          title: title || '',
+          noteText: noteText,
+          refDate: refDate || '',
+          refTime: refTime || '',
+          isPinned: Boolean(isPinned),
+          createdAt: now,
+          updatedAt: now
+        });
+        persistDocNotes(list);
+        return { ok: true, notes: loadDocNotes() };
+      },
+      updateDoctorNote: function (id, title, noteText, refDate, refTime, isPinned) {
+        var list = loadDocNotes();
+        for (var i = 0; i < list.length; i++) {
+          if (Number(list[i].id) === Number(id)) {
+            list[i].title = title || '';
+            list[i].noteText = noteText;
+            list[i].refDate = refDate || '';
+            list[i].refTime = refTime || '';
+            list[i].isPinned = Boolean(isPinned);
+            list[i].updatedAt = Date.now();
+            break;
+          }
+        }
+        persistDocNotes(list);
+        return { ok: true, notes: loadDocNotes() };
+      },
+      togglePinDoctorNote: function (id, isPinned) {
+        var list = loadDocNotes();
+        for (var i = 0; i < list.length; i++) {
+          if (Number(list[i].id) === Number(id)) {
+            list[i].isPinned = Boolean(isPinned);
+            list[i].updatedAt = Date.now();
+            break;
+          }
+        }
+        persistDocNotes(list);
+        return { ok: true, notes: loadDocNotes() };
+      },
+      deleteDoctorNote: function (id) {
+        var list = loadDocNotes().filter(function (n) { return Number(n.id) !== Number(id); });
+        persistDocNotes(list);
+        return { ok: true, notes: loadDocNotes() };
+      },
       exportJson: function () {
         return JSON.stringify({
           app: 'SandiMomCare',
-          schemaVersion: 2,
+          schemaVersion: 4,
           exportedAt: Date.now(),
           settings: loadSettings(),
           reminders: loadReminders(),
+          doctorNotes: loadDocNotes(),
           logs: loadLogs()
         }, null, 2);
       },
@@ -416,6 +631,12 @@
       }
       return BrowserFallbackStore.addReminder(title, category, scheduleType, hr, min, intervalMins);
     },
+    updateReminder: function (id, title, category, scheduleType, hr, min, intervalMins) {
+      if (hasNativeSqlite) {
+        return JSON.parse(window.AndroidCare.updateCareReminder(id, title, category, scheduleType, hr, min, intervalMins));
+      }
+      return BrowserFallbackStore.updateReminder(id, title, category, scheduleType, hr, min, intervalMins);
+    },
     toggleReminder: function (id, enabled) {
       if (hasNativeSqlite) return JSON.parse(window.AndroidCare.toggleCareReminder(id, enabled));
       return BrowserFallbackStore.toggleReminder(id, enabled);
@@ -432,6 +653,34 @@
       if (hasNativeSqlite) return JSON.parse(window.AndroidCare.cancelCareTimer(id));
       return BrowserFallbackStore.cancelTimer(id);
     },
+    getDoctorNotes: function () {
+      if (hasNativeSqlite) return JSON.parse(window.AndroidCare.getDoctorNotes());
+      return BrowserFallbackStore.getDoctorNotes();
+    },
+    addDoctorNote: function (title, noteText, refDate, refTime, isPinned) {
+      if (hasNativeSqlite) {
+        return JSON.parse(window.AndroidCare.addDoctorNote(title, noteText, refDate, refTime, Boolean(isPinned)));
+      }
+      return BrowserFallbackStore.addDoctorNote(title, noteText, refDate, refTime, isPinned);
+    },
+    updateDoctorNote: function (id, title, noteText, refDate, refTime, isPinned) {
+      if (hasNativeSqlite) {
+        return JSON.parse(window.AndroidCare.updateDoctorNote(id, title, noteText, refDate, refTime, Boolean(isPinned)));
+      }
+      return BrowserFallbackStore.updateDoctorNote(id, title, noteText, refDate, refTime, isPinned);
+    },
+    togglePinDoctorNote: function (id, isPinned) {
+      if (hasNativeSqlite) {
+        return JSON.parse(window.AndroidCare.togglePinDoctorNote(id, Boolean(isPinned)));
+      }
+      return BrowserFallbackStore.togglePinDoctorNote(id, isPinned);
+    },
+    deleteDoctorNote: function (id) {
+      if (hasNativeSqlite) {
+        return JSON.parse(window.AndroidCare.deleteDoctorNote(id));
+      }
+      return BrowserFallbackStore.deleteDoctorNote(id);
+    },
     hasNotifPermission: function () {
       if (hasNativeSqlite) return Boolean(window.AndroidCare.hasNotificationPermission());
       return true;
@@ -443,7 +692,21 @@
     },
     sendTestPush: function () {
       if (hasNativeSqlite) return JSON.parse(window.AndroidCare.sendTestPushNotification());
+      var s = BrowserFallbackStore.getSettings().data;
+      var en = String(s.beeper_enabled) !== 'false';
+      BrowserWebBeeper.start('🔔 Care Beeper Test!', en);
+      return { ok: true, beeping: en };
+    },
+    dismissBeeper: function () {
+      if (hasNativeSqlite) return JSON.parse(window.AndroidCare.dismissActiveBeeper());
+      BrowserWebBeeper.stop();
       return { ok: true };
+    },
+    setBeeperEnabled: function (enabled) {
+      if (hasNativeSqlite) return JSON.parse(window.AndroidCare.setBeeperEnabled(Boolean(enabled)));
+      BrowserFallbackStore.saveSettings({ beeper_enabled: enabled ? 'true' : 'false' });
+      if (!enabled) BrowserWebBeeper.stop();
+      return { ok: true, beeperEnabled: Boolean(enabled) };
     },
     getCloudStatus: function () {
       if (hasNativeSqlite) return JSON.parse(window.AndroidCare.getCloudBackupStatus());
@@ -533,10 +796,19 @@
       cloud_provider: 'google_drive_pending'
     },
     notifGranted: true,
+    beeperEnabled: true,
+    isBeeping: false,
+    activeBeeperTitle: '',
     dailyData: null,
     activeTimers: [],
     reminders: [],
+    doctorNotes: [],
+    docNoteForm: {
+      editingId: null,
+      isPinned: true
+    },
     remBuilder: {
+      editingId: null,
       category: 'WATER',
       mode: 'DAILY'
     },
@@ -671,12 +943,20 @@
     bindDateNavigator();
     bindMedicalNoteRotators();
     bindRecordForm();
+    bindDoctorNotes();
     bindRemindersAndTimers();
     bindSettingsAndVault();
     bindModals();
     bindSplashAndPupuuWelcome();
 
     refreshAllViews();
+    refreshDoctorNotes();
+    var rtInit = CareDB.getRemindersAndTimers();
+    if (rtInit && rtInit.ok) {
+      if (typeof rtInit.beeperEnabled === 'boolean') state.beeperEnabled = rtInit.beeperEnabled;
+      updateActiveBeeperBannerUI(Boolean(rtInit.beeping), rtInit.activeAlertTitle || '');
+      syncBeeperToggleUI();
+    }
     startLiquidWaveAnimation();
     startAutoCurrentTimeTicker();
     startActiveTimersCountdownTicker();
@@ -1101,6 +1381,11 @@
       setFormLogType('URINE', true);
     });
 
+    document.getElementById('switchDoctorBtn').addEventListener('click', function () {
+      CareDB.haptic();
+      setFormLogType('DOCTOR', true);
+    });
+
     var mlInput = document.getElementById('amountMlInput');
     var slider = document.getElementById('amountSlider');
 
@@ -1185,9 +1470,29 @@
   function setFormLogType(type, showWhisper) {
     state.form.logType = type;
     var isUrine = type === 'URINE';
+    var isDoctor = type === 'DOCTOR';
+    var isWater = !isUrine && !isDoctor;
 
-    document.getElementById('switchWaterBtn').className = 'type-switch-btn' + (!isUrine ? ' active-water' : '');
+    document.getElementById('switchWaterBtn').className = 'type-switch-btn' + (isWater ? ' active-water' : '');
     document.getElementById('switchUrineBtn').className = 'type-switch-btn' + (isUrine ? ' active-urine' : '');
+    document.getElementById('switchDoctorBtn').className = 'type-switch-btn' + (isDoctor ? ' active-doctor' : '');
+
+    document.getElementById('fluidRecordPanel').style.display = isDoctor ? 'none' : 'block';
+    document.getElementById('doctorNoteRecordPanel').style.display = isDoctor ? 'block' : 'none';
+
+    if (isDoctor) {
+      document.getElementById('logMedTipText').textContent =
+        'Doctor\'s Notes are saved globally across all days (never hidden by date). Today\'s date is recorded purely as a reference!';
+      if (!state.docNoteForm.editingId && !document.getElementById('docNoteRefDateInput').value) {
+        document.getElementById('docNoteRefDateInput').value = toLocalDateKey(new Date());
+      }
+      refreshDoctorNotes();
+      if (showWhisper) {
+        triggerCompactWhisper('liveWhisperText', 'liveWhisperBox',
+          'Keeping doctor\'s instructions handy for ' + getMomName() + ' — good girl, ' + nextPetName() + '! 🩺💖');
+      }
+      return;
+    }
 
     // Contextual medical note on Record tab
     var medPool = isUrine ? URINE_RECORD_TIPS : WATER_RECORD_TIPS;
@@ -1485,9 +1790,229 @@
   }
 
   // =========================================================================
-  // 8. REMINDERS & TIMERS SECTION (REAL ANDROID PUSH NOTIFICATIONS!)
+  // 7B. GLOBAL DOCTOR'S NOTES (TOP BAR + RECORD SECTION, DATE AS REFERENCE)
+  // =========================================================================
+  function bindDoctorNotes() {
+    var refDateEl = document.getElementById('docNoteRefDateInput');
+    if (refDateEl && !refDateEl.value) {
+      refDateEl.value = toLocalDateKey(new Date());
+    }
+
+    var topBar = document.getElementById('topDoctorNoteBar');
+    if (topBar) {
+      topBar.addEventListener('click', function () {
+        CareDB.haptic();
+        setFormLogType('DOCTOR', false);
+        switchTab('page-log');
+      });
+    }
+
+    var pinBtn = document.getElementById('docNotePinToggleBtn');
+    if (pinBtn) {
+      pinBtn.addEventListener('click', function () {
+        CareDB.haptic();
+        state.docNoteForm.isPinned = !state.docNoteForm.isPinned;
+        syncDocNotePinButtonUI();
+      });
+    }
+
+    document.getElementById('cancelDocNoteEditBtn').addEventListener('click', function () {
+      CareDB.haptic();
+      resetDoctorNoteEditMode();
+    });
+
+    document.getElementById('saveDoctorNoteBtn').addEventListener('click', function () {
+      var titleEl = document.getElementById('docNoteTitleInput');
+      var textEl = document.getElementById('docNoteTextInput');
+      var dateEl = document.getElementById('docNoteRefDateInput');
+
+      var title = titleEl.value.trim();
+      var noteText = textEl.value.trim();
+      var refDate = dateEl.value || toLocalDateKey(new Date());
+      var refTime = toLocalTimeLabel(new Date());
+
+      if (!noteText) {
+        triggerCompactWhisper('liveWhisperText', 'liveWhisperBox',
+          'Write the doctor\'s note or instruction first, ' + nextPetName() + '! 🩺');
+        return;
+      }
+
+      var wasEdit = Boolean(state.docNoteForm.editingId);
+      var res = wasEdit
+        ? CareDB.updateDoctorNote(state.docNoteForm.editingId, title, noteText, refDate, refTime, state.docNoteForm.isPinned)
+        : CareDB.addDoctorNote(title, noteText, refDate, refTime, state.docNoteForm.isPinned);
+
+      if (res && res.ok) {
+        titleEl.value = '';
+        textEl.value = '';
+        resetDoctorNoteEditMode();
+        state.doctorNotes = res.notes || [];
+        renderDoctorNotesUI();
+        launchHeartConfetti(8);
+        showFloatingToast(
+          '🩺💖',
+          (wasEdit ? 'Doctor\'s Note Updated, ' : 'Doctor\'s Note Saved, ') + nextPetName() + '!',
+          'Ref Date: ' + refDate + ' • Visible across all days!'
+        );
+      }
+    });
+  }
+
+  function syncDocNotePinButtonUI() {
+    var pinBtn = document.getElementById('docNotePinToggleBtn');
+    if (!pinBtn) return;
+    pinBtn.classList.toggle('active', Boolean(state.docNoteForm.isPinned));
+    pinBtn.textContent = state.docNoteForm.isPinned ? '📌 Pinned at Top' : '📌 Normal Note';
+  }
+
+  function resetDoctorNoteEditMode() {
+    state.docNoteForm.editingId = null;
+    state.docNoteForm.isPinned = true;
+    syncDocNotePinButtonUI();
+    document.getElementById('docNoteRefDateInput').value = toLocalDateKey(new Date());
+    document.getElementById('saveDoctorNoteBtnLabel').textContent = 'Save Doctor\'s Note';
+    document.getElementById('cancelDocNoteEditBtn').style.display = 'none';
+  }
+
+  function refreshDoctorNotes() {
+    var res = CareDB.getDoctorNotes();
+    if (res && res.ok) {
+      state.doctorNotes = res.notes || [];
+      renderDoctorNotesUI();
+    }
+  }
+
+  function renderDoctorNotesUI() {
+    var list = state.doctorNotes || [];
+    var previewEl = document.getElementById('topDocBarPreview');
+    var refBadgeEl = document.getElementById('topDocBarRefBadge');
+    var countPillEl = document.getElementById('topDocBarCountPill');
+
+    if (list.length === 0) {
+      if (previewEl) previewEl.textContent = 'Tap to add doctor\'s instructions for ' + getMomName() + ' (always accessible)';
+      if (refBadgeEl) refBadgeEl.textContent = '';
+      if (countPillEl) countPillEl.textContent = '+ Note';
+    } else {
+      var top = list[0];
+      var headline = top.title ? (top.title + ': ') : '';
+      if (previewEl) previewEl.textContent = (top.isPinned ? '📌 ' : '') + headline + top.noteText;
+      if (refBadgeEl) refBadgeEl.textContent = top.refDate ? ('• Ref: ' + top.refDate) : '';
+      if (countPillEl) countPillEl.textContent = list.length + (list.length === 1 ? ' Note' : ' Notes');
+    }
+
+    var countSpan = document.getElementById('docNotesListCount');
+    if (countSpan) countSpan.textContent = list.length;
+
+    var container = document.getElementById('doctorNotesListContainer');
+    if (!container) return;
+
+    if (list.length === 0) {
+      container.innerHTML =
+        '<div class="empty-cute-state" style="padding:12px;">' +
+        'No doctor\'s notes saved yet. Add instructions above — they stay visible regardless of which date you view! 🩺' +
+        '</div>';
+      return;
+    }
+
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i];
+      var pinCls = n.isPinned ? ' pinned' : '';
+      var titleText = n.title ? escapeHtml(n.title) : 'Doctor\'s Instruction';
+      var refLabel = n.refDate ? ('Ref Date: ' + escapeHtml(n.refDate)) : 'Reference Note';
+      if (n.refTime) refLabel += ' (' + escapeHtml(format12Hour(n.refTime)) + ')';
+
+      html +=
+        '<div class="doc-note-card' + pinCls + '">' +
+          '<div class="doc-note-head">' +
+            '<div style="flex:1; min-width:0;">' +
+              '<div class="doc-note-title">' + (n.isPinned ? '📌 ' : '🩺 ') + titleText + '</div>' +
+              '<div class="doc-note-ref">📅 ' + refLabel + '</div>' +
+            '</div>' +
+            '<div class="log-actions">' +
+              '<button type="button" class="icon-mini-btn pin-doc-btn" data-id="' + n.id + '" data-pin="' + (n.isPinned ? '1' : '0') + '" title="Pin/Unpin">' + (n.isPinned ? '📌' : '📍') + '</button>' +
+              '<button type="button" class="icon-mini-btn edit-doc-btn" data-id="' + n.id + '" title="Edit">✏️</button>' +
+              '<button type="button" class="icon-mini-btn del-doc-btn" data-id="' + n.id + '" title="Delete">🗑️</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="doc-note-body">' + escapeHtml(n.noteText) + '</div>' +
+        '</div>';
+    }
+    container.innerHTML = html;
+
+    var pinBtns = container.querySelectorAll('.pin-doc-btn');
+    for (var p = 0; p < pinBtns.length; p++) {
+      pinBtns[p].addEventListener('click', function () {
+        var id = Number(this.getAttribute('data-id'));
+        var cur = this.getAttribute('data-pin') === '1';
+        var res = CareDB.togglePinDoctorNote(id, !cur);
+        if (res && res.ok) {
+          state.doctorNotes = res.notes || [];
+          renderDoctorNotesUI();
+        }
+      });
+    }
+
+    var editBtns = container.querySelectorAll('.edit-doc-btn');
+    for (var e = 0; e < editBtns.length; e++) {
+      editBtns[e].addEventListener('click', function () {
+        var id = Number(this.getAttribute('data-id'));
+        var found = null;
+        for (var k = 0; k < (state.doctorNotes || []).length; k++) {
+          if (Number(state.doctorNotes[k].id) === id) { found = state.doctorNotes[k]; break; }
+        }
+        if (!found) return;
+        CareDB.haptic();
+        state.docNoteForm.editingId = found.id;
+        state.docNoteForm.isPinned = Boolean(found.isPinned);
+        document.getElementById('docNoteTitleInput').value = found.title || '';
+        document.getElementById('docNoteTextInput').value = found.noteText || '';
+        document.getElementById('docNoteRefDateInput').value = found.refDate || toLocalDateKey(new Date());
+        syncDocNotePinButtonUI();
+        document.getElementById('saveDoctorNoteBtnLabel').textContent = 'Update Doctor\'s Note';
+        document.getElementById('cancelDocNoteEditBtn').style.display = 'inline-flex';
+      });
+    }
+
+    var delBtns = container.querySelectorAll('.del-doc-btn');
+    for (var d = 0; d < delBtns.length; d++) {
+      delBtns[d].addEventListener('click', function () {
+        if (!confirm('Delete this Doctor\'s Note?')) return;
+        var res = CareDB.deleteDoctorNote(Number(this.getAttribute('data-id')));
+        if (res && res.ok) {
+          state.doctorNotes = res.notes || [];
+          renderDoctorNotesUI();
+        }
+      });
+    }
+  }
+
+  // =========================================================================
+  // 8. REMINDERS, STARTING-FROM-TIME INTERVALS & DISMISSIBLE BEEPER
   // =========================================================================
   function bindRemindersAndTimers() {
+    // Global Dismiss Active Beeper Button (works on any screen!)
+    document.getElementById('dismissActiveBeeperBtn').addEventListener('click', function () {
+      CareDB.dismissBeeper();
+      updateActiveBeeperBannerUI(false, '');
+      showFloatingToast('🔇💖', 'Beeper Dismissed, ' + nextPetName() + '!', 'Alert silenced cleanly!');
+    });
+
+    // Beeper Sound Enable/Disable Toggle
+    document.getElementById('beeperEnableSwitch').addEventListener('click', function () {
+      var nextVal = !state.beeperEnabled;
+      var res = CareDB.setBeeperEnabled(nextVal);
+      if (res && res.ok) {
+        state.beeperEnabled = nextVal;
+        syncBeeperToggleUI();
+        showFloatingToast(
+          nextVal ? '🔊💖' : '🔇',
+          nextVal ? ('Audible Beeper ON, ' + nextPetName() + '!') : 'Beeper Muted',
+          nextVal ? 'Reminders & timers will beep until dismissed!' : 'Silent push notifications only'
+        );
+      }
+    });
+
     document.getElementById('enableNotifPermBtn').addEventListener('click', function () {
       CareDB.requestNotifPermission();
     });
@@ -1495,7 +2020,11 @@
     document.getElementById('testPushNotifBtn').addEventListener('click', function () {
       var res = CareDB.sendTestPush();
       if (res && res.ok) {
-        showFloatingToast('🔔💖', 'Push Sent, ' + nextPetName() + '!', 'Check your phone\'s top notification bar!');
+        if (res.beeping) {
+          updateActiveBeeperBannerUI(true, '🔔 Care Beeper Test');
+        }
+        showFloatingToast('🔊💖', 'Beeper Ringing, ' + nextPetName() + '!',
+          res.beeping ? 'Tap "🔇 Dismiss" on the banner or push notification to stop!' : 'Push sent (beeper muted)');
       } else if (res && res.message) {
         showFloatingToast('🔔', 'Allow Notifications', res.message);
       }
@@ -1521,7 +2050,38 @@
       startCountdownMinutes(mins);
     });
 
-    // 1-Tap Reminder Templates
+    // Dedicated Quick "Every 2 Hours — Starting From Time" Box!
+    var q2StartInput = document.getElementById('quick2HrStartTimeInput');
+    function refreshQuick2HrHint() {
+      document.getElementById('quick2HrScheduleHint').textContent =
+        formatSchedulePreviewChain(q2StartInput.value || '08:00', 120);
+    }
+    q2StartInput.addEventListener('input', refreshQuick2HrHint);
+    refreshQuick2HrHint();
+
+    document.getElementById('addQuick2HrBtn').addEventListener('click', function () {
+      var tVal = q2StartInput.value || '08:00';
+      var parts = tVal.split(':');
+      var sh = parseInt(parts[0], 10);
+      var sm = parseInt(parts[1], 10);
+      if (isNaN(sh)) sh = 8;
+      if (isNaN(sm)) sm = 0;
+
+      var title = 'Every 2-Hr Fluid & Output Check';
+      var res = CareDB.addReminder(title, 'WATER', 'INTERVAL', sh, sm, 120);
+      if (res && res.ok) {
+        state.reminders = res.reminders || [];
+        renderRemindersList();
+        launchHeartConfetti(8);
+        showFloatingToast(
+          '🔁💖',
+          '2-Hr Reminder Set, ' + nextPetName() + '!',
+          'Every 2 hours starting from ' + format12Hour(pad2(sh) + ':' + pad2(sm))
+        );
+      }
+    });
+
+    // 1-Tap Daily Templates
     var tplBtns = document.querySelectorAll('.quick-rem-tpl');
     for (var j = 0; j < tplBtns.length; j++) {
       tplBtns[j].addEventListener('click', function () {
@@ -1536,7 +2096,7 @@
         if (res && res.ok) {
           state.reminders = res.reminders || [];
           renderRemindersList();
-          showFloatingToast('⏰💖', 'Reminder Set, ' + nextPetName() + '!', '"' + title + '" push alert scheduled!');
+          showFloatingToast('⏰💖', 'Reminder Set, ' + nextPetName() + '!', '"' + title + '" beeper scheduled!');
         }
       });
     }
@@ -1546,32 +2106,39 @@
     for (var c = 0; c < catBtns.length; c++) {
       catBtns[c].addEventListener('click', function () {
         CareDB.haptic();
-        state.remBuilder.category = this.getAttribute('data-cat');
-        for (var z = 0; z < catBtns.length; z++) {
-          catBtns[z].classList.toggle('active', catBtns[z].getAttribute('data-cat') === state.remBuilder.category);
-        }
+        setReminderBuilderCategory(this.getAttribute('data-cat'));
       });
     }
 
-    // Daily vs Interval Mode
+    // Daily vs Interval Mode + Starting From Time Live Hint
     var dailyBtn = document.getElementById('remModeDailyBtn');
     var intBtn = document.getElementById('remModeIntervalBtn');
+    var intSelect = document.getElementById('remIntervalSelect');
+    var intStartInput = document.getElementById('remIntervalStartTimeInput');
+
+    function refreshCustomIntervalHint() {
+      var ivMins = parseInt(intSelect.value, 10) || 120;
+      document.getElementById('customIntervalScheduleHint').textContent =
+        formatSchedulePreviewChain(intStartInput.value || '08:00', ivMins);
+    }
+    intSelect.addEventListener('change', refreshCustomIntervalHint);
+    intStartInput.addEventListener('input', refreshCustomIntervalHint);
+    refreshCustomIntervalHint();
+
     dailyBtn.addEventListener('click', function () {
       CareDB.haptic();
-      state.remBuilder.mode = 'DAILY';
-      dailyBtn.classList.add('active');
-      intBtn.classList.remove('active');
-      document.getElementById('remDailyTimeBox').style.display = 'block';
-      document.getElementById('remIntervalBox').style.display = 'none';
+      setReminderBuilderMode('DAILY');
     });
 
     intBtn.addEventListener('click', function () {
       CareDB.haptic();
-      state.remBuilder.mode = 'INTERVAL';
-      intBtn.classList.add('active');
-      dailyBtn.classList.remove('active');
-      document.getElementById('remDailyTimeBox').style.display = 'none';
-      document.getElementById('remIntervalBox').style.display = 'block';
+      setReminderBuilderMode('INTERVAL');
+      refreshCustomIntervalHint();
+    });
+
+    document.getElementById('cancelRemEditBtn').addEventListener('click', function () {
+      CareDB.haptic();
+      resetReminderEditMode();
     });
 
     document.getElementById('addReminderBtn').addEventListener('click', function () {
@@ -1587,22 +2154,116 @@
         title = defaultMap[state.remBuilder.category] || 'Mom Care Check';
       }
 
-      var tParts = (document.getElementById('remTimeInput').value || '09:00').split(':');
-      var hr = parseInt(tParts[0], 10) || 9;
-      var mn = parseInt(tParts[1], 10) || 0;
+      var rawTime = (state.remBuilder.mode === 'INTERVAL')
+        ? (document.getElementById('remIntervalStartTimeInput').value || '08:00')
+        : (document.getElementById('remTimeInput').value || '09:00');
+      var tParts = rawTime.split(':');
+      var hr = parseInt(tParts[0], 10);
+      var mn = parseInt(tParts[1], 10);
+      if (isNaN(hr)) hr = 8;
+      if (isNaN(mn)) mn = 0;
       var iv = parseInt(document.getElementById('remIntervalSelect').value, 10) || 120;
 
-      var res = CareDB.addReminder(title, state.remBuilder.category, state.remBuilder.mode, hr, mn, iv);
+      var wasEdit = Boolean(state.remBuilder.editingId);
+      var res = wasEdit
+        ? CareDB.updateReminder(state.remBuilder.editingId, title, state.remBuilder.category, state.remBuilder.mode, hr, mn, iv)
+        : CareDB.addReminder(title, state.remBuilder.category, state.remBuilder.mode, hr, mn, iv);
+
       if (res && res.ok) {
         titleEl.value = '';
+        resetReminderEditMode();
         state.reminders = res.reminders || [];
         renderRemindersList();
         launchHeartConfetti(8);
-        showFloatingToast('🔔💖', 'Push Reminder Saved, ' + nextPetName() + '!',
-          '"' + title + '" is active — proud of how organized you are!');
+        var subMsg = (state.remBuilder.mode === 'INTERVAL')
+          ? ('Starts from ' + format12Hour(pad2(hr) + ':' + pad2(mn)) + ' with dismissible beeper!')
+          : ('Daily at ' + format12Hour(pad2(hr) + ':' + pad2(mn)) + ' with dismissible beeper!');
+        showFloatingToast('🔔💖', (wasEdit ? 'Reminder Updated, ' : 'Reminder Saved, ') + nextPetName() + '!', subMsg);
       }
     });
   }
+
+  function setReminderBuilderCategory(cat) {
+    state.remBuilder.category = cat || 'WATER';
+    var catBtns = document.querySelectorAll('#remCategoryPills .subtype-pill');
+    for (var z = 0; z < catBtns.length; z++) {
+      catBtns[z].classList.toggle('active', catBtns[z].getAttribute('data-cat') === state.remBuilder.category);
+    }
+  }
+
+  function setReminderBuilderMode(mode) {
+    var isInt = mode === 'INTERVAL';
+    state.remBuilder.mode = isInt ? 'INTERVAL' : 'DAILY';
+    document.getElementById('remModeDailyBtn').classList.toggle('active', !isInt);
+    document.getElementById('remModeIntervalBtn').classList.toggle('active', isInt);
+    document.getElementById('remDailyTimeBox').style.display = isInt ? 'none' : 'block';
+    document.getElementById('remIntervalBox').style.display = isInt ? 'block' : 'none';
+  }
+
+  function startEditingReminder(remId) {
+    var target = null;
+    for (var i = 0; i < (state.reminders || []).length; i++) {
+      if (Number(state.reminders[i].id) === Number(remId)) {
+        target = state.reminders[i];
+        break;
+      }
+    }
+    if (!target) return;
+
+    CareDB.haptic();
+    state.remBuilder.editingId = target.id;
+    document.getElementById('remTitleInput').value = target.title || '';
+    setReminderBuilderCategory(target.category || 'WATER');
+    setReminderBuilderMode(target.scheduleType || 'DAILY');
+
+    var tFormatted = pad2(target.hourOfDay || 0) + ':' + pad2(target.minuteOfHour || 0);
+    if (target.scheduleType === 'INTERVAL') {
+      document.getElementById('remIntervalStartTimeInput').value = tFormatted;
+      var sel = document.getElementById('remIntervalSelect');
+      sel.value = String(target.intervalMinutes || 120);
+      if (!sel.value) sel.value = '120';
+      document.getElementById('customIntervalScheduleHint').textContent =
+        formatSchedulePreviewChain(tFormatted, target.intervalMinutes || 120);
+    } else {
+      document.getElementById('remTimeInput').value = tFormatted;
+    }
+
+    document.getElementById('remFormCardTitle').textContent = '✏️ Edit Reminder Schedule';
+    document.getElementById('cancelRemEditBtn').style.display = 'inline-block';
+    document.getElementById('addReminderBtnLabel').textContent = '💖 Update Push Reminder';
+    document.getElementById('customReminderFormBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function resetReminderEditMode() {
+    state.remBuilder.editingId = null;
+    document.getElementById('remFormCardTitle').textContent = '⏰ Daily & Interval Reminders';
+    document.getElementById('cancelRemEditBtn').style.display = 'none';
+    document.getElementById('addReminderBtnLabel').textContent = '🔔 Save Push Reminder';
+  }
+
+  function syncBeeperToggleUI() {
+    var sw = document.getElementById('beeperEnableSwitch');
+    if (sw) sw.classList.toggle('on', Boolean(state.beeperEnabled));
+  }
+
+  function updateActiveBeeperBannerUI(isBeeping, alertTitle) {
+    state.isBeeping = Boolean(isBeeping);
+    state.activeBeeperTitle = alertTitle || 'Mom Care Alert';
+    var banner = document.getElementById('activeBeeperBanner');
+    var titleEl = document.getElementById('activeBeeperTitle');
+    if (!banner) return;
+    if (state.isBeeping) {
+      if (titleEl) titleEl.textContent = state.activeBeeperTitle;
+      banner.classList.add('ringing');
+    } else {
+      banner.classList.remove('ringing');
+    }
+  }
+
+  window.__onNativeBeeperState = function (payload) {
+    if (!payload) return;
+    updateActiveBeeperBannerUI(Boolean(payload.beeping), payload.title || '');
+  };
 
   function startCountdownMinutes(mins) {
     var label = document.getElementById('timerLabelInput').value.trim() || ('Check ' + getMomName() + '\'s Care');
@@ -1619,6 +2280,9 @@
     var res = CareDB.getRemindersAndTimers();
     if (res && res.ok) {
       state.notifGranted = Boolean(res.notifGranted);
+      if (typeof res.beeperEnabled === 'boolean') state.beeperEnabled = res.beeperEnabled;
+      updateActiveBeeperBannerUI(Boolean(res.beeping), res.activeAlertTitle || '');
+      syncBeeperToggleUI();
       state.reminders = res.reminders || [];
       state.activeTimers = res.timers || [];
       updateNotifPermissionStrip();
@@ -1705,10 +2369,12 @@
       }
 
       if (anyExpired) {
+        var expiredLabel = (state.activeTimers[0] && state.activeTimers[0].label) ? state.activeTimers[0].label : 'Care Timer';
         state.activeTimers = state.activeTimers.filter(function (t) { return t.targetAt > now; });
         renderActiveTimers();
         if (!hasNativeSqlite) {
-          showFloatingToast('⏱️💖', 'Timer Finished, ' + nextPetName() + '!', 'Time to check on ' + getMomName() + '!');
+          BrowserWebBeeper.start('⏱️ ' + expiredLabel, state.beeperEnabled);
+          showFloatingToast('⏱️💖', 'Timer Finished, ' + nextPetName() + '!', 'Tap "🔇 Dismiss" to silence beeper!');
         }
       }
     }, 1000);
@@ -1732,24 +2398,29 @@
       var r = list[i];
       var icon = catIcons[r.category] || '💧';
       var schedText = '';
+      var startStr = format12Hour(pad2(r.hourOfDay) + ':' + pad2(r.minuteOfHour));
+      var nextStr = r.enabled && r.nextTriggerAt ? (' • Next: ' + formatNextTriggerShort(r.nextTriggerAt)) : '';
+
       if (r.scheduleType === 'INTERVAL') {
         var hrs = Math.round((r.intervalMinutes || 120) / 60 * 10) / 10;
-        schedText = '🔁 Repeats every ' + (hrs >= 1 ? (hrs + (hrs === 1 ? ' hour' : ' hours')) : (r.intervalMinutes + ' mins'));
+        var intLbl = hrs >= 1 ? (hrs + (hrs === 1 ? ' hr' : ' hrs')) : (r.intervalMinutes + 'm');
+        schedText = '🔁 Every ' + intLbl + ' • From ' + startStr + nextStr;
       } else {
-        schedText = '🕒 Daily at ' + format12Hour(pad2(r.hourOfDay) + ':' + pad2(r.minuteOfHour));
+        schedText = '🕒 Daily at ' + startStr + nextStr;
       }
 
       html +=
         '<div class="reminder-item-card">' +
           '<div style="flex:1; min-width:0;">' +
-            '<div style="font-size:13.2px; font-weight:800; color:var(--text-main);">' + icon + ' ' + escapeHtml(r.title) + '</div>' +
-            '<div style="font-size:11px; font-weight:700; color:var(--text-muted); margin-top:2px;">' + escapeHtml(schedText) + '</div>' +
+            '<div style="font-size:13px; font-weight:800; color:var(--text-main);">' + icon + ' ' + escapeHtml(r.title) + '</div>' +
+            '<div style="font-size:10.8px; font-weight:700; color:var(--text-muted); margin-top:2px;">' + escapeHtml(schedText) + '</div>' +
           '</div>' +
-          '<div style="display:flex; align-items:center; gap:8px;">' +
+          '<div style="display:flex; align-items:center; gap:6px;">' +
             '<button type="button" class="rem-switch' + (r.enabled ? ' on' : '') + '" data-id="' + r.id + '" data-en="' + (r.enabled ? '1' : '0') + '">' +
               '<span class="rem-switch-knob"></span>' +
             '</button>' +
-            '<button type="button" class="icon-mini-btn del-rem-btn" data-id="' + r.id + '">🗑️</button>' +
+            '<button type="button" class="icon-mini-btn edit-rem-btn" data-id="' + r.id + '" title="Edit Schedule">✏️</button>' +
+            '<button type="button" class="icon-mini-btn del-rem-btn" data-id="' + r.id + '" title="Delete">🗑️</button>' +
           '</div>' +
         '</div>';
     }
@@ -1765,6 +2436,13 @@
           state.reminders = res.reminders || [];
           renderRemindersList();
         }
+      });
+    }
+
+    var edits = box.querySelectorAll('.edit-rem-btn');
+    for (var e = 0; e < edits.length; e++) {
+      edits[e].addEventListener('click', function () {
+        startEditingReminder(Number(this.getAttribute('data-id')));
       });
     }
 
@@ -2194,6 +2872,7 @@
               applyDarkMode(isDarkMode(), false);
               syncPersonalizedText();
               refreshAllViews();
+              refreshDoctorNotes();
               showFloatingToast('📂💖', 'Backup Restored, ' + nextPetName() + '!', cnt + ' logs loaded safely');
             } catch (err) {
               alert('Please choose a valid Care JSON backup file.');
@@ -2263,6 +2942,7 @@
     applyDarkMode(isDarkMode(), false);
     syncPersonalizedText();
     refreshAllViews();
+    refreshDoctorNotes();
     if (payload && payload.message) {
       showFloatingToast(payload.ok ? '💾💖' : '🌸', payload.ok ? ('Good girl, ' + nextPetName() + '!') : 'Backup Info', payload.message);
     }
@@ -2384,10 +3064,12 @@
     // Update time-of-day badge immediately
     updatePupuuTimeBadge();
 
-    // Smooth splash screen transition -> opens Pupuu Greeting Card
+    // Smooth splash screen transition -> opens Pupuu Greeting Card (unless an active alarm beeper is ringing!)
     setTimeout(function () {
       if (splash) splash.classList.add('hidden');
-      openPupuuWelcomeModal();
+      if (!state.isBeeping) {
+        openPupuuWelcomeModal();
+      }
     }, 1250);
 
     // Only "I missed u too Manika" can close the greeting!

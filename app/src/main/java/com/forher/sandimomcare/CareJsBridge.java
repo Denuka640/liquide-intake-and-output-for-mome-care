@@ -371,6 +371,77 @@ public class CareJsBridge {
     }
 
     // =========================================================================
+    // DOCTOR'S NOTES (GLOBAL REFERENCE NOTES)
+    // =========================================================================
+    @JavascriptInterface
+    public String getDoctorNotes() {
+        try {
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            res.put("notes", dbHelper.getAllDoctorNotesJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String addDoctorNote(String title, String noteText, String refDate, String refTime, boolean isPinned) {
+        try {
+            long id = dbHelper.addDoctorNote(title, noteText, refDate, refTime, isPinned);
+            activity.vibrateCelebration();
+            JSONObject res = new JSONObject();
+            res.put("ok", id > 0);
+            res.put("notes", dbHelper.getAllDoctorNotesJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String updateDoctorNote(long id, String title, String noteText, String refDate, String refTime, boolean isPinned) {
+        try {
+            boolean updated = dbHelper.updateDoctorNote(id, title, noteText, refDate, refTime, isPinned);
+            activity.vibrateGentle();
+            JSONObject res = new JSONObject();
+            res.put("ok", updated);
+            res.put("notes", dbHelper.getAllDoctorNotesJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String togglePinDoctorNote(long id, boolean isPinned) {
+        try {
+            boolean updated = dbHelper.togglePinDoctorNote(id, isPinned);
+            activity.vibrateGentle();
+            JSONObject res = new JSONObject();
+            res.put("ok", updated);
+            res.put("notes", dbHelper.getAllDoctorNotesJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String deleteDoctorNote(long id) {
+        try {
+            boolean deleted = dbHelper.deleteDoctorNote(id);
+            activity.vibrateGentle();
+            JSONObject res = new JSONObject();
+            res.put("ok", deleted);
+            res.put("notes", dbHelper.getAllDoctorNotesJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    // =========================================================================
     // CLOUD & LOCAL BACKUP
     // =========================================================================
     @JavascriptInterface
