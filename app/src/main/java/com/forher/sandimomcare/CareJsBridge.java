@@ -183,15 +183,17 @@ public class CareJsBridge {
             }
             String pet = CareNotificationScheduler.pickSweetNickname();
             String mom = dbHelper.getSetting("mom_name", "Mom");
-            CareNotificationScheduler.showPushNotification(
+            CareNotificationScheduler.showPushNotificationWithBeeper(
                     activity,
                     false,
                     77777,
-                    "💖 Push Alerts Active, " + pet + "!",
-                    "Reminders & timers are working! You're taking wonderful care of " + mom + "!"
+                    "🔔 Care Beeper Test, " + pet + "!",
+                    "Beeper & push alerts are working! Tap 'Dismiss Beeper' to silence caring for " + mom + " 💖",
+                    true
             );
             JSONObject res = new JSONObject();
             res.put("ok", true);
+            res.put("beeping", CareBeeperManager.isBeeping());
             return res.toString();
         } catch (Exception e) {
             return errorJson(e.getMessage());
@@ -204,8 +206,41 @@ public class CareJsBridge {
             JSONObject res = new JSONObject();
             res.put("ok", true);
             res.put("notifGranted", activity.isNotificationPermissionGranted());
+            res.put("beeperEnabled", !"false".equalsIgnoreCase(dbHelper.getSetting("beeper_enabled", "true")));
+            res.put("beeping", CareBeeperManager.isBeeping());
+            res.put("activeAlertTitle", CareBeeperManager.getActiveAlertTitle());
             res.put("reminders", dbHelper.getAllRemindersJson());
             res.put("timers", dbHelper.getActiveAndRecentTimersJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String dismissActiveBeeper() {
+        try {
+            CareBeeperManager.stopBeeper(activity, true);
+            activity.vibrateGentle();
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String setBeeperEnabled(boolean enabled) {
+        try {
+            dbHelper.setSetting("beeper_enabled", enabled ? "true" : "false");
+            if (!enabled) {
+                CareBeeperManager.stopBeeper(activity, false);
+            }
+            activity.vibrateGentle();
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            res.put("beeperEnabled", enabled);
             return res.toString();
         } catch (Exception e) {
             return errorJson(e.getMessage());
@@ -231,6 +266,32 @@ public class CareJsBridge {
             activity.vibrateCelebration();
             JSONObject res = new JSONObject();
             res.put("ok", id > 0);
+            res.put("reminders", dbHelper.getAllRemindersJson());
+            return res.toString();
+        } catch (Exception e) {
+            return errorJson(e.getMessage());
+        }
+    }
+
+    @JavascriptInterface
+    public String updateCareReminder(
+            long id,
+            String title,
+            String category,
+            String scheduleType,
+            int hourOfDay,
+            int minuteOfHour,
+            int intervalMinutes
+    ) {
+        try {
+            activity.requestNotificationPermissionIfNeeded(false);
+            long nextAt = dbHelper.updateReminder(id, title, category, scheduleType, hourOfDay, minuteOfHour, intervalMinutes);
+            if (nextAt > 0) {
+                CareNotificationScheduler.scheduleReminderAlarm(activity, id, nextAt);
+            }
+            activity.vibrateCelebration();
+            JSONObject res = new JSONObject();
+            res.put("ok", nextAt > 0);
             res.put("reminders", dbHelper.getAllRemindersJson());
             return res.toString();
         } catch (Exception e) {

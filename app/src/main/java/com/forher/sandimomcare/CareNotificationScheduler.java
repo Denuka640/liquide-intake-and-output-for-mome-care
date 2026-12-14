@@ -19,8 +19,8 @@ import java.util.Random;
 
 public class CareNotificationScheduler {
 
-    public static final String CHANNEL_REMINDERS = "sandi_care_reminders_v2";
-    public static final String CHANNEL_TIMERS = "sandi_care_timers_v2";
+    public static final String CHANNEL_REMINDERS = "sandi_care_reminders_v3";
+    public static final String CHANNEL_TIMERS = "sandi_care_timers_v3";
 
     public static final String EXTRA_KIND = "extra_kind"; // "REMINDER" or "TIMER"
     public static final String EXTRA_ID = "extra_item_id";
@@ -57,7 +57,7 @@ public class CareNotificationScheduler {
                 "Mom Care Reminders 💖",
                 NotificationManager.IMPORTANCE_HIGH
         );
-        reminderChannel.setDescription("Daily & interval fluid care reminders");
+        reminderChannel.setDescription("Daily & interval fluid care reminders with dismissible beeper");
         reminderChannel.enableVibration(true);
         reminderChannel.setVibrationPattern(new long[]{0, 220, 120, 260});
         if (defaultSound != null) {
@@ -71,7 +71,7 @@ public class CareNotificationScheduler {
                 "Care Countdown Timers ⏱️",
                 NotificationManager.IMPORTANCE_HIGH
         );
-        timerChannel.setDescription("Alerts when a countdown care timer finishes");
+        timerChannel.setDescription("Countdown timer completion alerts with dismissible beeper");
         timerChannel.enableVibration(true);
         timerChannel.setVibrationPattern(new long[]{0, 350, 150, 350, 150, 450});
         if (defaultSound != null) {
@@ -174,12 +174,13 @@ public class CareNotificationScheduler {
         return 200000 + (int) (timerId % 80000);
     }
 
-    public static void showPushNotification(
+    public static void showPushNotificationWithBeeper(
             Context context,
             boolean isTimer,
             int notificationId,
             String title,
-            String message
+            String message,
+            boolean activateBeeper
     ) {
         ensureNotificationChannels(context);
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -187,10 +188,22 @@ public class CareNotificationScheduler {
 
         Intent openIntent = new Intent(context, MainActivity.class);
         openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        openIntent.putExtra("opened_from_alert", true);
         PendingIntent contentPi = PendingIntent.getActivity(
                 context,
                 notificationId,
                 openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        // Dismiss Beeper PendingIntent (used for BOTH the "🔇 Dismiss Beeper" button AND notification swipe-away!)
+        Intent dismissIntent = new Intent(context, DismissBeeperReceiver.class);
+        dismissIntent.putExtra(DismissBeeperReceiver.EXTRA_NOTIF_ID, notificationId);
+        dismissIntent.setData(Uri.parse("sandicare://dismiss/" + notificationId));
+        PendingIntent dismissPi = PendingIntent.getBroadcast(
+                context,
+                300000 + (notificationId % 80000),
+                dismissIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
@@ -203,13 +216,21 @@ public class CareNotificationScheduler {
                     .setDefaults(Notification.DEFAULT_ALL);
         }
 
+        Notification.Action dismissAction = new Notification.Action.Builder(
+                R.drawable.ic_launcher,
+                "\uD83D\uDD07 Dismiss Beeper",
+                dismissPi
+        ).build();
+
         builder.setSmallIcon(R.drawable.ic_launcher)
                .setColor(0xFFFF4D8D)
                .setContentTitle(title)
                .setContentText(message)
                .setStyle(new Notification.BigTextStyle().bigText(message))
                .setAutoCancel(true)
-               .setContentIntent(contentPi);
+               .setContentIntent(contentPi)
+               .setDeleteIntent(dismissPi)
+               .addAction(dismissAction);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             builder.setCategory(isTimer ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER);
@@ -217,6 +238,10 @@ public class CareNotificationScheduler {
         }
 
         nm.notify(notificationId, builder.build());
+
+        if (activateBeeper) {
+            CareBeeperManager.startBeeper(context, notificationId, title);
+        }
     }
 
     public static void rescheduleAllFromDatabase(Context context, CareDatabaseHelper dbHelper) {

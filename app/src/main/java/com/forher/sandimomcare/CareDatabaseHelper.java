@@ -15,7 +15,7 @@ import java.util.Calendar;
 public class CareDatabaseHelper extends SQLiteOpenHelper {
 
     public static final String DATABASE_NAME = "sandi_mom_care.db";
-    public static final int DATABASE_VERSION = 2;
+    public static final int DATABASE_VERSION = 3;
 
     public static final String TABLE_LOGS = "fluid_logs";
     public static final String TABLE_SETTINGS = "app_settings";
@@ -104,6 +104,7 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
         insertDefaultSetting(db, "max_water_limit_ml", "1500");
         insertDefaultSetting(db, "theme_style", "sakura_rose");
         insertDefaultSetting(db, "dark_mode", "false");
+        insertDefaultSetting(db, "beeper_enabled", "true");
         insertDefaultSetting(db, "custom_love_note",
             "Chooty Manika, watching how gently and patiently you care for Mom fills my heart with pride. Even on tiring days, remember you are my strongest good girl, my baby, my some, my cute bunny—and I love you endlessly! 💖");
         insertDefaultSetting(db, "cloud_provider", "google_drive_pending");
@@ -124,6 +125,10 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
         if (oldVersion < 2) {
             createReminderAndTimerTables(db);
             insertDefaultSetting(db, "dark_mode", "false");
+        }
+        if (oldVersion < 3) {
+            createReminderAndTimerTables(db);
+            insertDefaultSetting(db, "beeper_enabled", "true");
         }
     }
 
@@ -192,24 +197,38 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
     }
 
     // =========================================================================
-    // REMINDERS & TIMERS CRUD
+    // REMINDERS & TIMERS CRUD (WITH EXACT "STARTING FROM TIME" INTERVAL SUPPORT)
     // =========================================================================
     public static long computeNextReminderTrigger(String scheduleType, int hourOfDay, int minuteOfHour, int intervalMinutes) {
         long now = System.currentTimeMillis();
-        if ("INTERVAL".equalsIgnoreCase(scheduleType)) {
-            int mins = Math.max(5, intervalMinutes);
-            return now + (mins * 60L * 1000L);
-        }
+        int safeHour = Math.max(0, Math.min(23, hourOfDay));
+        int safeMin = Math.max(0, Math.min(59, minuteOfHour));
+
         Calendar cal = Calendar.getInstance();
         cal.setTimeInMillis(now);
-        cal.set(Calendar.HOUR_OF_DAY, Math.max(0, Math.min(23, hourOfDay)));
-        cal.set(Calendar.MINUTE, Math.max(0, Math.min(59, minuteOfHour)));
+        cal.set(Calendar.HOUR_OF_DAY, safeHour);
+        cal.set(Calendar.MINUTE, safeMin);
         cal.set(Calendar.SECOND, 0);
         cal.set(Calendar.MILLISECOND, 0);
-        if (cal.getTimeInMillis() <= now + 2000L) {
-            cal.add(Calendar.DAY_OF_YEAR, 1);
+        long anchorToday = cal.getTimeInMillis();
+
+        if ("INTERVAL".equalsIgnoreCase(scheduleType)) {
+            long intervalMs = Math.max(5, intervalMinutes) * 60L * 1000L;
+            // If today's "Starting From Time" is still in the future, start right at that time!
+            if (anchorToday > now + 2000L) {
+                return anchorToday;
+            }
+            // Otherwise step forward in exact multiples of intervalMs from today's Starting From Time
+            long elapsed = (now + 2000L) - anchorToday;
+            long steps = (elapsed / intervalMs) + 1L;
+            return anchorToday + (steps * intervalMs);
         }
-        return cal.getTimeInMillis();
+
+        if (anchorToday <= now + 2000L) {
+            cal.add(Calendar.DAY_OF_YEAR, 1);
+            return cal.getTimeInMillis();
+        }
+        return anchorToday;
     }
 
     public synchronized long addReminder(
@@ -238,6 +257,35 @@ public class CareDatabaseHelper extends SQLiteOpenHelper {
         cv.put("next_trigger_at", nextTrigger);
         cv.put("created_at", System.currentTimeMillis());
         return db.insert(TABLE_REMINDERS, null, cv);
+    }
+
+    public synchronized long updateReminder(
+            long id,
+            String title,
+            String category,
+            String scheduleType,
+            int hourOfDay,
+            int minuteOfHour,
+            int intervalMinutes
+    ) {
+        SQLiteDatabase db = getWritableDatabase();
+        String safeType = "INTERVAL".equalsIgnoreCase(scheduleType) ? "INTERVAL" : "DAILY";
+        int safeHour = Math.max(0, Math.min(23, hourOfDay));
+        int safeMin = Math.max(0, Math.min(59, minuteOfHour));
+        int safeInterval = Math.max(5, intervalMinutes);
+        long nextTrigger = computeNextReminderTrigger(safeType, safeHour, safeMin, safeInterval);
+
+        ContentValues cv = new ContentValues();
+        cv.put("title", (title != null && !title.trim().isEmpty()) ? title.trim() : "Check Mom's Care");
+        cv.put("category", category != null ? category.trim().toUpperCase() : "WATER");
+        cv.put("schedule_type", safeType);
+        cv.put("hour_of_day", safeHour);
+        cv.put("minute_of_hour", safeMin);
+        cv.put("interval_minutes", safeInterval);
+        cv.put("enabled", 1);
+        cv.put("next_trigger_at", nextTrigger);
+        int rows = db.update(TABLE_REMINDERS, cv, "id = ?", new String[]{String.valueOf(id)});
+        return rows > 0 ? nextTrigger : 0L;
     }
 
     public synchronized long toggleReminder(long id, boolean enabled) {

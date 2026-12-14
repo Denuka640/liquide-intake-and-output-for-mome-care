@@ -40,9 +40,12 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
+
+    private static WeakReference<MainActivity> currentInstanceRef = new WeakReference<>(null);
 
     private static final int REQ_CREATE_BACKUP_DOC = 4001;
     private static final int REQ_OPEN_BACKUP_DOC = 4002;
@@ -68,6 +71,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        currentInstanceRef = new WeakReference<>(this);
+
+        if (getIntent() != null && getIntent().getBooleanExtra("opened_from_alert", false)) {
+            suppressNextResumeGreeting = true;
+        }
 
         WebView.setWebContentsDebuggingEnabled(false);
 
@@ -147,6 +155,9 @@ public class MainActivity extends Activity {
                 super.onPageFinished(view, url);
                 initialLoadComplete = true;
                 dismissNativeSplashOverlay();
+                if (CareBeeperManager.isBeeping()) {
+                    pushBeeperStateToWeb(true, CareBeeperManager.getActiveAlertTitle());
+                }
             }
         });
         webView.setWebChromeClient(new WebChromeClient());
@@ -534,6 +545,41 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("opened_from_alert", false)) {
+            suppressNextResumeGreeting = true;
+        }
+    }
+
+    public static void notifyWebBeeperStateChanged(final boolean isBeeping, final String alertTitle) {
+        MainActivity act = currentInstanceRef.get();
+        if (act != null) {
+            act.pushBeeperStateToWeb(isBeeping, alertTitle);
+        }
+    }
+
+    public void pushBeeperStateToWeb(final boolean isBeeping, final String alertTitle) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (webView == null) return;
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("beeping", isBeeping);
+                    obj.put("title", alertTitle != null ? alertTitle : "");
+                    webView.evaluateJavascript(
+                        "window.__onNativeBeeperState && window.__onNativeBeeperState(" + obj.toString() + ");",
+                        null
+                    );
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         lastBackgroundedAt = System.currentTimeMillis();
@@ -549,8 +595,15 @@ public class MainActivity extends Activity {
                 null
             );
 
-            // Show "Good Morning/Afternoon/Evening - I miss u Pupuu" whenever she re-opens the app from background!
-            if (initialLoadComplete && !suppressNextResumeGreeting && lastBackgroundedAt > 0) {
+            if (CareBeeperManager.isBeeping()) {
+                pushBeeperStateToWeb(true, CareBeeperManager.getActiveAlertTitle());
+            } else {
+                pushBeeperStateToWeb(false, "");
+            }
+
+            // Show "Good Morning/Afternoon/Evening - I miss u Pupuu" whenever she re-opens the app from background
+            // (unless an active alarm beeper is ringing so she can dismiss the alert immediately!)
+            if (initialLoadComplete && !suppressNextResumeGreeting && !CareBeeperManager.isBeeping() && lastBackgroundedAt > 0) {
                 long awayMs = System.currentTimeMillis() - lastBackgroundedAt;
                 if (awayMs >= 5000L) {
                     webView.evaluateJavascript(

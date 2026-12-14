@@ -36,6 +36,11 @@
             android:exported="false" />
 
         <receiver
+            android:name="com.forher.sandimomcare.DismissBeeperReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
             android:name="com.forher.sandimomcare.BootCompletedReceiver"
             android:enabled="true"
             android:exported="true">

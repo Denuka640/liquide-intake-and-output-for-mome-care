@@ -32,9 +32,10 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
                 int secs = timer.optInt("durationSeconds", 60);
                 int mins = Math.max(1, Math.round(secs / 60.0f));
 
+                int notifId = 50000 + (int) (itemId % 40000);
                 String title = "⏱️ Timer Up, " + petName + "! 💖";
-                String body = label + " (" + mins + "m) finished! Tap to check on " + momName + " and log her reading.";
-                CareNotificationScheduler.showPushNotification(context, true, 50000 + (int) (itemId % 40000), title, body);
+                String body = label + " (" + mins + "m) finished! Tap 'Dismiss Beeper' to silence or tap here to log " + momName + "'s reading.";
+                CareNotificationScheduler.showPushNotificationWithBeeper(context, true, notifId, title, body, true);
             } else {
                 JSONObject rem = dbHelper.getReminderByIdJson(itemId);
                 if (rem == null || !rem.optBoolean("enabled", false)) return;
@@ -46,11 +47,12 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
                 else if ("MEDS".equalsIgnoreCase(cat)) emoji = "💊";
                 else if ("CHECK".equalsIgnoreCase(cat)) emoji = "🩺";
 
+                int notifId = 30000 + (int) (itemId % 40000);
                 String title = emoji + " " + remTitle;
-                String body = "Gentle reminder for " + petName + " 💖 Time to check " + momName + " — so proud of how well you care for her!";
-                CareNotificationScheduler.showPushNotification(context, false, 30000 + (int) (itemId % 40000), title, body);
+                String body = "Reminder for " + petName + " 💖 Time to check " + momName + "! Tap 'Dismiss Beeper' to stop sound.";
+                CareNotificationScheduler.showPushNotificationWithBeeper(context, false, notifId, title, body, true);
 
-                // Reschedule next repeating occurrence automatically!
+                // Reschedule next repeating occurrence anchored cleanly to Starting From Time!
                 long nextTrigger = CareDatabaseHelper.computeNextReminderTrigger(
                         rem.optString("scheduleType", "DAILY"),
                         rem.optInt("hourOfDay", 8),
